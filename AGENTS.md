@@ -35,6 +35,23 @@
   des données et l'identité des mises à jour. La clé privée et son mot de passe sont dans `~/.tauri/` et dans les secrets
   GitHub ; ne jamais les afficher.
 
+## État
+
+Application personnelle macOS, sans site public : les versions partent par une release manuelle (voir plus bas). Les `node_modules` et la cible Rust ont été purgés le 3 décembre 2026 : prévoir `npm install` et une compilation avant de relancer.
+
+## Commandes
+
+Scripts déclarés dans `package.json`, non exécutés depuis la purge : faire `npm install` avant la première.
+
+| Besoin | Commande |
+|---|---|
+| Interface dans le navigateur | `npm run dev` |
+| Application native | `npm run tauri:dev` |
+| Contrôles | `npm run verify`, `npm run typecheck`, `npm test` |
+| Build de l’application | `npm run tauri:build` |
+
+Feuille de route : `docs/ROADMAP.md`. Procédure de publication : `docs/RELEASE.md`.
+
 ## Vérifier
 
 `npm run verify`, `npm run build`, puis `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` et `cargo test`
