@@ -1,8 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <rect width="64" height="64" rx="16" fill="#FF5A26"/>
-  <!-- Crisp flat editorial white bowl + botanical leaf + golden sun dot -->
-  <path d="M14 33.5C14 43.7 22.1 51 32 51C41.9 51 50 43.7 50 33.5H14Z" fill="#FFFFFF"/>
-  <path d="M31 30.5C31 22.2 24.4 16 16.5 17C16.2 24.5 22.6 30.5 31 30.5Z" fill="#A7F3D0"/>
-  <path d="M33.5 30.5C33.5 21.5 40.4 15 48.2 16.4C48.5 24.3 42 30.5 33.5 30.5Z" fill="#34D399"/>
-  <circle cx="32" cy="24.5" r="5" fill="#FDE047"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="60" y1="0" x2="60" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FF7040"/>
+      <stop offset="100%" stop-color="#E64419"/>
+    </linearGradient>
+  </defs>
+  <rect width="120" height="120" rx="28" fill="url(#bg)"/>
+  <path d="M52 24C46 31 58 37 52 45" stroke="#FFF4EA" stroke-width="6.5" stroke-linecap="round"/>
+  <path d="M70 28C65 34 75 39 70 46" stroke="#FFE066" stroke-width="6.5" stroke-linecap="round"/>
+  <path d="M22 57C22 77.99 39.01 94 60 94C80.99 94 98 77.99 98 57C98 55.34 96.66 54 95 54H25C23.34 54 22 55.34 22 57Z" fill="#FFFFFF"/>
+  <rect x="44" y="92" width="32" height="7" rx="3.5" fill="#FFFFFF" fill-opacity="0.92"/>
 </svg>

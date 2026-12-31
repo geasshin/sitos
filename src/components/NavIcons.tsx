@@ -9,19 +9,28 @@ export function SitosBrandIcon({ size = 34 }: { size?: number }) {
     <svg
       width={size}
       height={size}
-      viewBox="0 0 40 40"
+      viewBox="0 0 120 120"
       fill="none"
       className="shrink-0"
       aria-hidden
     >
-      <rect width="40" height="40" rx="11" fill="#FF5A26" />
-      <rect x="0.5" y="0.5" width="39" height="39" rx="10.5" stroke="#12151D" strokeOpacity="0.08" />
-      {/* Botanical leaf + sun + crisp ceramic bowl silhouette */}
-      <path d="M19.2 19.5C19.2 14.1 15 10.2 10 10.9C9.8 15.7 13.8 19.5 19.2 19.5Z" fill="#B6F4D6" />
-      <path d="M21 19.5C21 13.7 25.4 9.6 30.5 10.5C30.7 15.6 26.5 19.5 21 19.5Z" fill="#34D38A" />
-      <circle cx="20" cy="15.4" r="3.2" fill="#FFE066" />
-      <path d="M8.8 21.5C8.8 27.9 13.8 32.5 20 32.5C26.2 32.5 31.2 27.9 31.2 21.5H8.8Z" fill="#FFFFFF" />
-      <path d="M13 24.5H27" stroke="#FF5A26" strokeOpacity="0.22" strokeWidth="1.6" strokeLinecap="round" />
+      <defs>
+        <linearGradient id="sitosBauhausBg" x1="60" y1="0" x2="60" y2="120" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FF7040" />
+          <stop offset="100%" stopColor="#E64419" />
+        </linearGradient>
+      </defs>
+      <rect width="120" height="120" rx="28" fill="url(#sitosBauhausBg)" />
+      <rect x="1.2" y="1.2" width="117.6" height="117.6" rx="26.8" stroke="#12151D" strokeOpacity="0.08" strokeWidth="2.4" />
+      {/* Graceful minimal steam curves */}
+      <path d="M52 24C46 31 58 37 52 45" stroke="#FFF4EA" strokeWidth="6.5" strokeLinecap="round" />
+      <path d="M70 28C65 34 75 39 70 46" stroke="#FFE066" strokeWidth="6.5" strokeLinecap="round" />
+      {/* Bold sculptural white bowl */}
+      <path
+        d="M22 57C22 77.99 39.01 94 60 94C80.99 94 98 77.99 98 57C98 55.34 96.66 54 95 54H25C23.34 54 22 55.34 22 57Z"
+        fill="#FFFFFF"
+      />
+      <rect x="44" y="92" width="32" height="7" rx="3.5" fill="#FFFFFF" fillOpacity="0.92" />
     </svg>
   );
 }

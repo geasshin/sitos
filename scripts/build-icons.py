@@ -1,15 +1,12 @@
 #!/usr/bin/env python3
-"""Icônes Sitos conformes au gabarit Apple (HIG App Icons).
+"""Icônes Sitos — Bol Bauhaus conforme au gabarit Apple (HIG App Icons).
 
 Spécification appliquée :
 - Canevas 1024x1024, fond transparent.
-- Tuile 824x824 centrée (marges de 100 px), forme continue : superellipse
-  d'exposant 5, proche du squircle macOS.
-- Fond : dégradé vertical anthracite et filet lumineux sur le bord supérieur,
-  dessinés NATIVEMENT en AppKit (pas de passage par SVG/Quick Look, qui casse
-  la transparence et ajoute un fond blanc — le bug constaté dans le dock).
-- Symbole : un épi de blé (σῖτος, les vivres), même tuile et même encre que
-  l'icône de Sylloge, pour que les deux applications aillent ensemble.
+- Tuile 824x824 centrée (marges de 100 px), superellipse macOS d'exposant 5.
+- Fond : dégradé corail-mandarine (#FF7040 → #E64419) et filet lumineux supérieur,
+  dessinés NATIVEMENT en AppKit pour garantir la transparence parfaite dans le Dock.
+- Symbole : Bol Bauhaus blanc + deux volutes minimalistes (crème & dorée).
 
 Usage : python3 scripts/build-icons.py   (macOS requis)
 """
@@ -25,26 +22,13 @@ ROOT = Path(__file__).resolve().parent.parent
 OUT_DIR = ROOT / 'src-tauri/icons'
 TMP = Path(os.environ.get('TMPDIR', '/tmp')) / 'sitos-icon-build'
 
-CANVAS = 1024          # canevas final
-HALF_TILE = 412        # demi-côté de la tuile (824 px, marges de 100 px)
-EXPONENT = 5           # superellipse
-POINTS = 240           # finesse du contour
-SIZES = (16, 32, 64, 128, 256, 512, 1024)  # tailles dessinées en natif
+CANVAS = 1024
+HALF_TILE = 412
+EXPONENT = 5
+POINTS = 240
+SIZES = (16, 32, 64, 128, 256, 512, 1024)
 
-# Dégradés (sRGB 0-255), du haut vers le bas.
-TILE_TOP, TILE_BOTTOM = (0x2D, 0x2D, 0x31), (0x14, 0x14, 0x16)
-INK_TOP, INK_BOTTOM = (0xF6, 0xF6, 0xF8), (0xD3, 0xD3, 0xD8)
-
-# Épi dans le repère AppKit d'un canevas 1024 (origine en bas à gauche).
-# Chaque grain est une amande posée sur la tige : (x, y, angle en degrés, longueur, demi-largeur).
-GRAINS = [
-    (512, 655, 0, 150, 44),
-    (501, 590, 32, 150, 46), (523, 590, -32, 150, 46),
-    (500, 505, 34, 162, 49), (524, 505, -34, 162, 49),
-    (499, 420, 35, 172, 52), (525, 420, -35, 172, 52),
-    (498, 335, 36, 180, 54), (526, 335, -36, 180, 54),
-]
-STEM = (500, 196, 24, 470)   # x, y, largeur, hauteur de la tige
+TILE_TOP, TILE_BOTTOM = (0xFF, 0x70, 0x40), (0xE6, 0x44, 0x19)
 
 
 def run(cmd: list[str]) -> None:
@@ -65,7 +49,6 @@ def squircle() -> list[tuple[float, float]]:
 
 
 def swift_path(name: str, polygons: list[list[tuple[float, float]]], size: int) -> str:
-    """Chemin AppKit : origine en bas à gauche, d'où l'inversion de y."""
     scale = size / CANVAS
     lines = [f'let {name} = NSBezierPath()']
     for polygon in polygons:
@@ -76,40 +59,28 @@ def swift_path(name: str, polygons: list[list[tuple[float, float]]], size: int) 
     return '\n'.join(lines)
 
 
-def swift_ear(name: str, size: int) -> str:
-    """L'épi : une tige arrondie et des grains en amande, réunis dans un seul chemin."""
-    k = size / CANVAS
-    x, y, width, height = STEM
-    lines = [
-        f'let {name} = NSBezierPath(roundedRect: NSRect(x: {x * k:.3f}, y: {y * k:.3f}, width: {width * k:.3f}, height: {height * k:.3f}), xRadius: {width * k / 2:.3f}, yRadius: {width * k / 2:.3f})',
-    ]
-    for index, (gx, gy, angle, length, half) in enumerate(GRAINS):
-        g = f'grain{index}'
-        L, W = length * k, half * k
-        lines += [
-            f'let {g} = NSBezierPath()',
-            f'{g}.move(to: NSPoint(x: 0, y: 0))',
-            f'{g}.curve(to: NSPoint(x: 0, y: {L:.3f}), controlPoint1: NSPoint(x: {W * 1.25:.3f}, y: {L * 0.22:.3f}), controlPoint2: NSPoint(x: {W * 0.9:.3f}, y: {L * 0.78:.3f}))',
-            f'{g}.curve(to: NSPoint(x: 0, y: 0), controlPoint1: NSPoint(x: {-W * 0.9:.3f}, y: {L * 0.78:.3f}), controlPoint2: NSPoint(x: {-W * 1.25:.3f}, y: {L * 0.22:.3f}))',
-            f'{g}.close()',
-            f'let t{index} = NSAffineTransform()',
-            f't{index}.translateX(by: {gx * k:.3f}, yBy: {gy * k:.3f})',
-            f't{index}.rotate(byDegrees: {angle})',
-            f'{g}.transform(using: t{index} as AffineTransform)',
-            f'{name}.append({g})',
-        ]
-    return '\n'.join(lines)
-
-
 def swift_color(rgb: tuple[int, int, int], alpha: float = 1) -> str:
     red, green, blue = (channel / 255 for channel in rgb)
     return f'NSColor(srgbRed: {red:.4f}, green: {green:.4f}, blue: {blue:.4f}, alpha: {alpha})'
 
 
 def compose(size: int) -> Path:
-    """Dessine toute l'icône en Swift/AppKit : transparence garantie."""
+    """Dessine toute l'icône Bol Bauhaus nativement en Swift/AppKit."""
     out = TMP / f'icon-{size}.png'
     script = TMP / f'compose-{size}.swift'
+    k = size / 120.0
+    # Convertit une coordonnée du viewBox 120x120 (mappée dans la tuile 824px centrée sur 1024px)
+    # vers le repère AppKit (origine en bas à gauche).
+    tile_scale = (824.0 / 1024.0) * size / 120.0
+    margin = (100.0 / 1024.0) * size
+
+    def pt(x: float, y: float) -> str:
+        ax = margin + x * tile_scale
+        ay = size - (margin + y * tile_scale)
+        return f'NSPoint(x: {ax:.3f}, y: {ay:.3f})'
+
+    stroke_w = max(1.0, 6.5 * tile_scale)
+
     script.write_text(f'''
 import AppKit
 
@@ -121,28 +92,62 @@ NSGraphicsContext.current?.shouldAntialias = true
 
 {swift_path('tile', [squircle()], size)}
 
-// Fond : dégradé anthracite vertical
+// Fond corail-mandarine
 NSGradient(starting: {swift_color(TILE_TOP)}, ending: {swift_color(TILE_BOTTOM)})!.draw(in: tile, angle: -90)
 
-// Filet lumineux sur le bord, qui s'éteint sur le tiers supérieur
+// Filet lumineux discret sur le haut de la tuile
 let bounds = tile.bounds
-let fade = bounds.height * 0.35
-let bands = 16
+let fade = bounds.height * 0.32
+let bands = 14
 tile.lineWidth = max(1, 4 * size / 1024)
 for band in 0..<bands {{
     NSGraphicsContext.current?.saveGraphicsState()
     let top = bounds.maxY - fade * CGFloat(band) / CGFloat(bands)
     NSBezierPath(rect: NSRect(x: 0, y: top - fade / CGFloat(bands), width: size, height: fade / CGFloat(bands) + 0.5)).addClip()
     tile.addClip()
-    NSColor.white.withAlphaComponent(0.2 * (1 - CGFloat(band) / CGFloat(bands))).setStroke()
+    NSColor.white.withAlphaComponent(0.28 * (1 - CGFloat(band) / CGFloat(bands))).setStroke()
     tile.stroke()
     NSGraphicsContext.current?.restoreGraphicsState()
 }}
 
-// Épi, encre claire en léger dégradé ; les grains se recouvrent : remplissage non nul
-{swift_ear('ear', size)}
-ear.windingRule = .nonZero
-NSGradient(starting: {swift_color(INK_TOP)}, ending: {swift_color(INK_BOTTOM)})!.draw(in: ear, angle: -90)
+// Volute gauche (crème)
+let steam1 = NSBezierPath()
+steam1.move(to: {pt(52, 24)})
+steam1.curve(to: {pt(52, 45)}, controlPoint1: {pt(46, 31)}, controlPoint2: {pt(58, 37)})
+steam1.lineWidth = {stroke_w:.3f}
+steam1.lineCapStyle = .round
+NSColor(srgbRed: 1.0, green: 0.9569, blue: 0.9176, alpha: 1.0).setStroke()
+steam1.stroke()
+
+// Volute droite (jaune doré)
+let steam2 = NSBezierPath()
+steam2.move(to: {pt(70, 28)})
+steam2.curve(to: {pt(70, 46)}, controlPoint1: {pt(65, 34)}, controlPoint2: {pt(75, 39)})
+steam2.lineWidth = {stroke_w:.3f}
+steam2.lineCapStyle = .round
+NSColor(srgbRed: 1.0, green: 0.8784, blue: 0.4, alpha: 1.0).setStroke()
+steam2.stroke()
+
+// Bol sculptural blanc
+let bowl = NSBezierPath()
+bowl.move(to: {pt(25, 54)})
+bowl.line(to: {pt(95, 54)})
+bowl.curve(to: {pt(98, 57)}, controlPoint1: {pt(96.66, 54)}, controlPoint2: {pt(98, 55.34)})
+bowl.curve(to: {pt(60, 94)}, controlPoint1: {pt(98, 77.99)}, controlPoint2: {pt(80.99, 94)})
+bowl.curve(to: {pt(22, 57)}, controlPoint1: {pt(39.01, 94)}, controlPoint2: {pt(22, 77.99)})
+bowl.curve(to: {pt(25, 54)}, controlPoint1: {pt(22, 55.34)}, controlPoint2: {pt(23.34, 54)})
+bowl.close()
+NSColor.white.setFill()
+bowl.fill()
+
+// Pied du bol
+let footX = {margin + 44 * tile_scale:.3f}
+let footY = {size - (margin + 99 * tile_scale):.3f}
+let footW = {32 * tile_scale:.3f}
+let footH = {7 * tile_scale:.3f}
+let foot = NSBezierPath(roundedRect: NSRect(x: footX, y: footY, width: footW, height: footH), xRadius: footH / 2, yRadius: footH / 2)
+NSColor.white.withAlphaComponent(0.92).setFill()
+foot.fill()
 
 image.unlockFocus()
 
@@ -151,17 +156,16 @@ let rep = NSBitmapImageRep(data: tiff)!
 let png = rep.representation(using: .png, properties: [:])!
 try! png.write(to: URL(fileURLWithPath: "{out}"))
 ''')
+    _ = k
     run(['swift', str(script)])
     return out
 
 
 def nearest(pixel: int) -> Path:
-    """Plus petite tuile native au moins aussi grande que la cible."""
     return TMP / f'icon-{min(s for s in SIZES if s >= pixel)}.png'
 
 
 def main() -> None:
-    # Repartir d'un dossier vide : une tuile restée d'un ancien logo finirait dans l'icns.
     shutil.rmtree(TMP, ignore_errors=True)
     TMP.mkdir(parents=True)
     for size in SIZES:
@@ -200,7 +204,7 @@ def main() -> None:
         offset += len(data)
     (OUT_DIR / 'icon.ico').write_bytes(header + directory + payload)
 
-    print('Toutes les icônes sont régénérées (icns, PNG, ICO).')
+    print('Toutes les icônes Bol Bauhaus sont régénérées (icns, PNG, ICO).')
 
 
 if __name__ == '__main__':
