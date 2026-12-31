@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   Cloud,
@@ -23,9 +23,11 @@ import { SyncBadge } from '../components/MobileNav';
 import {
   clearAiKey,
   getAiConfig,
+  listAiModels,
   saveAiConfig,
   testAiConnection,
   type AiConfigStatus,
+  type AiModelOption,
 } from '../state/bridge';
 import {
   clearRuntimeFirebaseConfig,
@@ -41,11 +43,17 @@ import { Select } from '../components/Select';
 import { SyllogeImportModal } from '../components/SyllogeImportModal';
 import { GoalsWizardDrawer } from './BalanceView';
 
-const GEMINI_MODELS = [
-  { value: 'gemini-2.5-flash', label: 'gemini-2.5-flash', hint: 'Recommandé · rapide et multimodal' },
-  { value: 'gemini-2.5-flash-lite', label: 'gemini-2.5-flash-lite', hint: 'Très économique' },
-  { value: 'gemini-2.5-pro', label: 'gemini-2.5-pro', hint: 'Plus précis sur recettes complexes' },
+const CURATED_GEMINI_MODELS = [
+  { value: 'gemini-3-flash-preview', label: 'gemini-3-flash-preview', hint: 'Rapide, plus intelligent et abordable' },
+  { value: 'gemini-3.1-pro-preview', label: 'gemini-3.1-pro-preview', hint: 'Haute précision (recettes & tickets complexes)' },
+  { value: 'gemini-2.5-flash', label: 'gemini-2.5-flash', hint: 'Fiable et économique' },
+  { value: 'gemini-2.5-flash-lite', label: 'gemini-2.5-flash-lite', hint: 'Ultra économique' },
+  { value: 'gemini-2.5-pro', label: 'gemini-2.5-pro', hint: 'Très précis (génération 2.5)' },
 ] as const;
+
+function isValidModelInput(id: string): boolean {
+  return id.length >= 8 && id.length <= 64 && /^gemini-[a-z0-9][a-z0-9._-]*$/.test(id) && !id.includes('..');
+}
 
 export function SettingsView() {
   const {
@@ -113,12 +121,72 @@ export function SettingsView() {
   const [showKey, setShowKey] = useState(false);
   const [aiBusy, setAiBusy] = useState(false);
   const [aiFeedback, setAiFeedback] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
+  const [availableModels, setAvailableModels] = useState<AiModelOption[]>([]);
+  const [modelsLoading, setModelsLoading] = useState(false);
+  const [customModelOpen, setCustomModelOpen] = useState(false);
+  const [customModelInput, setCustomModelInput] = useState('');
+
+  const refreshModels = async (silent = false) => {
+    setModelsLoading(true);
+    try {
+      const list = await listAiModels();
+      setAvailableModels(list);
+      if (!silent) {
+        setAiFeedback({
+          kind: 'ok',
+          text: `${list.length} modèle${list.length > 1 ? 's' : ''} Gemini détecté${list.length > 1 ? 's' : ''} sur ta clé.`,
+        });
+      }
+    } catch (err) {
+      if (!silent) {
+        setAiFeedback({
+          kind: 'error',
+          text: err instanceof Error ? err.message : 'Impossible de charger la liste des modèles.',
+        });
+      }
+    } finally {
+      setModelsLoading(false);
+    }
+  };
 
   useEffect(() => {
     getAiConfig()
-      .then((cfg) => setAiConfig(cfg))
+      .then((cfg) => {
+        setAiConfig(cfg);
+        if (cfg.configured) {
+          void refreshModels(true);
+        }
+      })
       .catch(() => {});
   }, []);
+
+  const modelOptions = useMemo(() => {
+    const seen = new Set<string>();
+    const options: { value: string; label: string; hint?: string }[] = [];
+    const availableIds = new Set(availableModels.map((m) => m.id));
+
+    for (const curated of CURATED_GEMINI_MODELS) {
+      seen.add(curated.value);
+      const liveHint =
+        availableModels.length > 0 && !availableIds.has(curated.value)
+          ? `${curated.hint} · non listé`
+          : curated.hint;
+      options.push({ value: curated.value, label: curated.label, hint: liveHint });
+    }
+    for (const m of availableModels) {
+      if (seen.has(m.id)) continue;
+      seen.add(m.id);
+      options.push({
+        value: m.id,
+        label: m.id,
+        hint: m.displayName !== m.id ? m.displayName : undefined,
+      });
+    }
+    if (aiConfig.model && !seen.has(aiConfig.model)) {
+      options.unshift({ value: aiConfig.model, label: aiConfig.model, hint: 'Modèle personnalisé' });
+    }
+    return options;
+  }, [availableModels, aiConfig.model]);
 
   const handleSaveAiKey = async () => {
     const trimmed = apiKeyInput.trim();
@@ -130,6 +198,7 @@ export function SettingsView() {
       setAiConfig(next);
       setApiKeyInput('');
       setAiFeedback({ kind: 'ok', text: `Clé enregistrée en local (${next.maskedKey ?? 'masquée'}).` });
+      void refreshModels(true);
     } catch (err) {
       setAiFeedback({
         kind: 'error',
@@ -405,7 +474,7 @@ export function SettingsView() {
         </p>
 
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
-          <label className="sm:col-span-8 space-y-1">
+          <label className="sm:col-span-7 space-y-1">
             <span className="text-[11px] font-bold text-[#646C7D] flex items-center gap-1">
               <KeyRound size={11} />
               Clé API Gemini
@@ -430,17 +499,80 @@ export function SettingsView() {
             </div>
           </label>
 
-          <div className="sm:col-span-4 space-y-1">
-            <span className="block text-[11px] font-bold text-[#646C7D]">Modèle</span>
+          <div className="sm:col-span-5 space-y-1">
+            <div className="flex items-center justify-between gap-2">
+              <span className="block text-[11px] font-bold text-[#646C7D]">Modèle</span>
+              {aiConfig.configured && (
+                <button
+                  type="button"
+                  disabled={modelsLoading}
+                  onClick={() => void refreshModels(false)}
+                  className="text-[10.5px] font-semibold text-[#2F86EB] hover:underline disabled:opacity-50 flex items-center gap-1 cursor-pointer"
+                >
+                  <RefreshCw size={10} className={modelsLoading ? 'animate-spin' : ''} />
+                  Actualiser
+                </button>
+              )}
+            </div>
             <Select<string>
               ariaLabel="Modèle Gemini"
               value={aiConfig.model}
               onChange={(m) => void handleChangeModel(m)}
-              options={GEMINI_MODELS}
+              options={modelOptions}
               className="w-full"
             />
           </div>
         </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setCustomModelOpen((v) => !v);
+              setCustomModelInput(aiConfig.model);
+            }}
+            className="text-[11px] font-semibold text-[#646C7D] hover:text-[#12151D] underline-offset-2 hover:underline cursor-pointer"
+          >
+            {customModelOpen ? 'Fermer la saisie manuelle' : 'Saisir un ID de modèle'}
+          </button>
+          {availableModels.length > 0 && (
+            <span className="text-[11px] text-[#7D8594]">
+              {availableModels.length} modèles compatibles détectés sur ta clé
+            </span>
+          )}
+        </div>
+
+        {customModelOpen && (
+          <div className="flex flex-wrap items-center gap-2 p-3 rounded-xl bg-[#F5F7FA] border border-black/[0.06]">
+            <input
+              type="text"
+              value={customModelInput}
+              onChange={(e) => setCustomModelInput(e.target.value)}
+              placeholder="ex. gemini-3.8-flash"
+              spellCheck={false}
+              className="flex-1 min-w-[180px] px-3 py-1.5 rounded-lg bg-white border border-black/[0.09] text-xs font-mono outline-none focus:border-[#2F86EB]"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                const id = customModelInput.trim();
+                if (!isValidModelInput(id)) {
+                  setAiFeedback({
+                    kind: 'error',
+                    text: 'ID invalide. Il doit commencer par « gemini- » (ex. gemini-3.8-flash).',
+                  });
+                  return;
+                }
+                void handleChangeModel(id);
+                setCustomModelOpen(false);
+                setAiFeedback({ kind: 'ok', text: `Modèle sélectionné : ${id}` });
+              }}
+              className="px-3 py-1.5 rounded-lg bg-[#12151D] text-white text-xs font-bold cursor-pointer"
+            >
+              Appliquer
+            </button>
+          </div>
+        )}
 
         <div className="flex flex-wrap items-center gap-2">
           <button

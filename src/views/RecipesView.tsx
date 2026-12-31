@@ -4,11 +4,11 @@ import {
   ArrowDown,
   ArrowUp,
   CalendarPlus,
+  Camera,
   Check,
   ChefHat,
   ChevronDown,
   Clock,
-  Database,
   ExternalLink,
   Heart,
   ImagePlus,
@@ -20,13 +20,13 @@ import {
   Plus,
   Search,
   Trash2,
-  Upload,
   X,
 } from 'lucide-react';
 import { useSitos } from '../state/store';
 import {
   extractRecipeWithAi,
   getAiConfig,
+  type AiRecipeDraft,
   type RawImportedIngredient,
 } from '../state/bridge';
 import { addDays } from '../domain/dates';
@@ -45,11 +45,10 @@ import { isStapleFood } from '../domain/stock';
 import { makeId } from '../domain/text';
 import type { DishStyle, DishType, QuantityLine, Recipe, RecipeStatus, Unit } from '../domain/types';
 import { availableUnits, formatQuantity, roundDisplay } from '../domain/units';
-import { DishVisual } from '../components/DishVisual';
+import { DishVisual, FoodChipVisual } from '../components/DishVisual';
 import { FoodSearch } from '../components/FoodSearch';
 import { Modal } from '../components/Modal';
 import { Select } from '../components/Select';
-import { SyllogeImportModal } from '../components/SyllogeImportModal';
 
 const DISH_TYPES: ('Tous' | DishType)[] = [
   'Tous',
@@ -107,23 +106,23 @@ export function RecipesView({
   const [detailId, setDetailId] = useState<string | null>(null);
   const [editingState, setEditingState] = useState<{
     recipe: Recipe | null;
-    openAiPanel?: boolean;
+    prefillDraft?: AiRecipeDraft | null;
   } | null>(null);
+  const [linkImportOpen, setLinkImportOpen] = useState(false);
   const [cookRecipe, setCookRecipe] = useState<Recipe | null>(null);
-  const [syllogeOpen, setSyllogeOpen] = useState(false);
-  const [importMenuOpen, setImportMenuOpen] = useState(false);
-  const importMenuRef = useRef<HTMLDivElement | null>(null);
+  const [newMenuOpen, setNewMenuOpen] = useState(false);
+  const newMenuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!importMenuOpen) return;
+    if (!newMenuOpen) return;
     const onDown = (e: MouseEvent) => {
-      if (importMenuRef.current && !importMenuRef.current.contains(e.target as Node)) {
-        setImportMenuOpen(false);
+      if (newMenuRef.current && !newMenuRef.current.contains(e.target as Node)) {
+        setNewMenuOpen(false);
       }
     };
     document.addEventListener('mousedown', onDown);
     return () => document.removeEventListener('mousedown', onDown);
-  }, [importMenuOpen]);
+  }, [newMenuOpen]);
 
   const effectiveDetailId = externalRecipeId ?? detailId;
   const activeCompat = useMemo(
@@ -189,67 +188,56 @@ export function RecipesView({
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          {/* Import menu */}
-          <div ref={importMenuRef} className="relative">
-            <button
-              type="button"
-              onClick={() => setImportMenuOpen((v) => !v)}
-              className="btn-secondary px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 tactile-btn cursor-pointer"
-            >
-              <Upload size={14} className="text-[#2F86EB]" />
-              Importer
-              <ChevronDown
-                size={13}
-                className={`text-[#8E96A6] transition-transform ${importMenuOpen ? 'rotate-180' : ''}`}
-              />
-            </button>
-            {importMenuOpen && (
-              <div className="absolute right-0 top-[calc(100%+6px)] z-40 w-[268px] p-1.5 rounded-2xl bg-white border border-black/[0.09] shadow-[0_18px_42px_-12px_rgba(15,23,42,0.24)] animate-pop-up">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setImportMenuOpen(false);
-                    setEditingState({ recipe: null, openAiPanel: true });
-                  }}
-                  className="w-full px-3 py-2.5 rounded-xl flex items-start gap-2.5 text-left hover:bg-[#F3F5F9] transition-colors cursor-pointer"
-                >
-                  <div className="w-8 h-8 rounded-lg bg-[#FFF0EA] text-[#FF5A26] flex items-center justify-center shrink-0 mt-0.5">
-                    <Link2 size={15} />
-                  </div>
-                  <div>
-                    <div className="text-xs font-bold text-[#12151D]">Par lien / IA (Gemini)</div>
-                    <div className="text-[11px] text-[#767F90]">YouTube, article web, texte ou photo</div>
-                  </div>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setImportMenuOpen(false);
-                    setSyllogeOpen(true);
-                  }}
-                  className="w-full px-3 py-2.5 rounded-xl flex items-start gap-2.5 text-left hover:bg-[#F3F5F9] transition-colors cursor-pointer"
-                >
-                  <div className="w-8 h-8 rounded-lg bg-[#EDF5FF] text-[#2F86EB] flex items-center justify-center shrink-0 mt-0.5">
-                    <Database size={15} />
-                  </div>
-                  <div>
-                    <div className="text-xs font-bold text-[#12151D]">Depuis Sylloge</div>
-                    <div className="text-[11px] text-[#767F90]">App macOS ou fichier export JSON</div>
-                  </div>
-                </button>
-              </div>
-            )}
-          </div>
-
+        {/* Single primary CTA with compact menu: Manual or By link */}
+        <div ref={newMenuRef} className="relative">
           <button
             type="button"
-            onClick={() => setEditingState({ recipe: null, openAiPanel: false })}
+            onClick={() => setNewMenuOpen((v) => !v)}
             className="btn-primary px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 tactile-btn cursor-pointer"
           >
             <Plus size={15} strokeWidth={2.5} />
             Nouvelle recette
+            <ChevronDown
+              size={13}
+              className={`opacity-85 transition-transform ${newMenuOpen ? 'rotate-180' : ''}`}
+            />
           </button>
+          {newMenuOpen && (
+            <div className="absolute right-0 top-[calc(100%+6px)] z-40 w-[248px] p-1.5 rounded-2xl bg-white border border-black/[0.09] shadow-[0_18px_42px_-12px_rgba(15,23,42,0.24)] animate-pop-up">
+              <button
+                type="button"
+                onClick={() => {
+                  setNewMenuOpen(false);
+                  setEditingState({ recipe: null });
+                }}
+                className="w-full px-3 py-2.5 rounded-xl flex items-start gap-2.5 text-left hover:bg-[#F3F5F9] transition-colors cursor-pointer"
+              >
+                <div className="w-8 h-8 rounded-lg bg-[#FFF0EA] text-[#FF5A26] flex items-center justify-center shrink-0 mt-0.5">
+                  <Pencil size={14} />
+                </div>
+                <div>
+                  <div className="text-xs font-bold text-[#12151D]">Créer manuellement</div>
+                  <div className="text-[11px] text-[#767F90]">Partir d’une fiche vierge</div>
+                </div>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setNewMenuOpen(false);
+                  setLinkImportOpen(true);
+                }}
+                className="w-full px-3 py-2.5 rounded-xl flex items-start gap-2.5 text-left hover:bg-[#F3F5F9] transition-colors cursor-pointer"
+              >
+                <div className="w-8 h-8 rounded-lg bg-[#EDF5FF] text-[#2F86EB] flex items-center justify-center shrink-0 mt-0.5">
+                  <Link2 size={15} />
+                </div>
+                <div>
+                  <div className="text-xs font-bold text-[#12151D]">Par lien</div>
+                  <div className="text-[11px] text-[#767F90]">YouTube, article, texte ou photo</div>
+                </div>
+              </button>
+            </div>
+          )}
         </div>
       </header>
 
@@ -344,7 +332,7 @@ export function RecipesView({
           <ChefHat size={34} className="mx-auto text-[#98A0AE]" />
           <h2 className="font-display text-lg font-bold text-[#12151D]">Aucune recette ne correspond</h2>
           <p className="text-sm text-[#767F90]">
-            Efface les filtres actifs, crée une nouvelle recette ou importe ton carnet Sylloge.
+            Efface les filtres actifs ou ajoute une nouvelle recette.
           </p>
           <div className="flex items-center justify-center gap-2 pt-2 flex-wrap">
             {(onlyReady ||
@@ -370,17 +358,18 @@ export function RecipesView({
             )}
             <button
               type="button"
-              onClick={() => setSyllogeOpen(true)}
-              className="btn-secondary px-4 py-2 rounded-xl text-xs font-bold cursor-pointer"
+              onClick={() => setLinkImportOpen(true)}
+              className="btn-secondary px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
             >
-              Importer depuis Sylloge
+              <Link2 size={13} className="text-[#2F86EB]" />
+              Par lien
             </button>
             <button
               type="button"
-              onClick={() => setEditingState({ recipe: null, openAiPanel: false })}
+              onClick={() => setEditingState({ recipe: null })}
               className="btn-primary px-4 py-2 rounded-xl text-xs font-bold cursor-pointer"
             >
-              + Créer une recette
+              + Nouvelle recette
             </button>
           </div>
         </div>
@@ -501,7 +490,7 @@ export function RecipesView({
           }}
           title={activeCompat.recipe.name}
           subtitle={`${activeCompat.recipe.dishType} · ${activeCompat.recipe.portions} portions · se garde ${activeCompat.recipe.fridgeDays} j au frigo`}
-          width="max-w-[760px]"
+          width="max-w-[780px]"
           headerExtra={
             <span
               className={`text-[11px] font-bold px-2.5 py-1 rounded-full ${
@@ -519,7 +508,7 @@ export function RecipesView({
                 <button
                   type="button"
                   onClick={() => {
-                    setEditingState({ recipe: activeCompat.recipe, openAiPanel: false });
+                    setEditingState({ recipe: activeCompat.recipe });
                     setDetailId(null);
                     onClearExternalRecipe();
                   }}
@@ -628,7 +617,7 @@ export function RecipesView({
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
-                  {/* Ingredients */}
+                  {/* Ingredients with FoodChipVisual icons */}
                   <section className="md:col-span-5 space-y-2">
                     <h3 className="text-xs font-bold uppercase tracking-wider text-[#8E96A6]">
                       Ingrédients ({r.portions} p.)
@@ -641,15 +630,22 @@ export function RecipesView({
                         return (
                           <div
                             key={`${ing.foodId}-${idx}`}
-                            className="px-3.5 py-2.5 flex items-center justify-between gap-2"
+                            className="px-3 py-2 flex items-center justify-between gap-2.5"
                           >
-                            <div className="min-w-0">
-                              <div className="text-[13px] font-semibold text-[#12151D] truncate">
-                                {food?.name ?? ing.foodId}
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <FoodChipVisual
+                                category={food?.category ?? 'épicerie'}
+                                foodId={ing.foodId}
+                                size={30}
+                              />
+                              <div className="min-w-0">
+                                <div className="text-[13px] font-semibold text-[#12151D] truncate">
+                                  {food?.name ?? ing.foodId}
+                                </div>
+                                {ing.note && (
+                                  <div className="text-[10.5px] text-[#8E96A6] truncate">{ing.note}</div>
+                                )}
                               </div>
-                              {ing.note && (
-                                <div className="text-[10.5px] text-[#8E96A6] truncate">{ing.note}</div>
-                              )}
                             </div>
                             <div className="flex items-center gap-1.5 shrink-0">
                               <span className="text-xs font-bold text-[#586070] tabular">
@@ -678,7 +674,7 @@ export function RecipesView({
                   {/* Steps */}
                   <section className="md:col-span-7 space-y-2">
                     <h3 className="text-xs font-bold uppercase tracking-wider text-[#8E96A6]">
-                      Étapes ({r.steps.length})
+                      Préparation ({r.steps.length})
                     </h3>
                     {r.steps.length === 0 ? (
                       <div className="p-4 rounded-2xl bg-white border border-black/[0.07] text-xs text-[#8E96A6]">
@@ -733,73 +729,54 @@ export function RecipesView({
         </Modal>
       )}
 
-      {editingState && (
-        <RecipeEditorModal
-          initial={editingState.recipe}
-          initialAiOpen={Boolean(editingState.openAiPanel)}
-          onClose={() => setEditingState(null)}
+      {linkImportOpen && (
+        <ImportRecipeFromLinkModal
+          onClose={() => setLinkImportOpen(false)}
           onOpenSettings={() => {
-            setEditingState(null);
+            setLinkImportOpen(false);
             setTab('settings');
+          }}
+          onExtracted={(draft) => {
+            setLinkImportOpen(false);
+            setEditingState({ recipe: null, prefillDraft: draft });
           }}
         />
       )}
 
-      <SyllogeImportModal open={syllogeOpen} onClose={() => setSyllogeOpen(false)} />
+      {editingState && (
+        <RecipeEditorModal
+          initial={editingState.recipe}
+          prefillDraft={editingState.prefillDraft ?? null}
+          onClose={() => setEditingState(null)}
+        />
+      )}
 
       {cookRecipe && <CookModeModal recipe={cookRecipe} onClose={() => setCookRecipe(null)} />}
     </div>
   );
 }
 
-type EditorTab = 'ingredients' | 'steps' | 'notes';
-type AiMode = 'url' | 'text';
-
-function RecipeEditorModal({
-  initial,
-  initialAiOpen,
+/**
+ * Mini fenêtre dédiée pour créer une recette à partir d'un lien (YouTube, article),
+ * ou en option d'un texte / photo via Gemini.
+ */
+function ImportRecipeFromLinkModal({
   onClose,
   onOpenSettings,
+  onExtracted,
 }: {
-  initial: Recipe | null;
-  initialAiOpen: boolean;
   onClose: () => void;
   onOpenSettings: () => void;
+  onExtracted: (draft: AiRecipeDraft) => void;
 }) {
-  const { today, foods, foodMap, mutate } = useSitos();
-  const photoInputRef = useRef<HTMLInputElement | null>(null);
   const aiImageInputRef = useRef<HTMLInputElement | null>(null);
-
-  const [name, setName] = useState(initial?.name ?? '');
-  const [dishType, setDishType] = useState<DishType>(initial?.dishType ?? 'Plat');
-  const [status, setStatus] = useState<RecipeStatus>(initial?.status ?? 'validee');
-  const [portions, setPortions] = useState(initial?.portions ?? 2);
-  const [fridgeDays, setFridgeDays] = useState(initial?.fridgeDays ?? 3);
-  const [prepMinutes, setPrepMinutes] = useState(initial?.prepMinutes ?? 20);
-  const [dishStyle, setDishStyle] = useState<DishStyle>(initial?.dishStyle ?? 'bowl');
-  const [coverUrl, setCoverUrl] = useState(initial?.coverUrl ?? '');
-  const [source, setSource] = useState(initial?.source ?? '');
-  const [tagsText, setTagsText] = useState((initial?.tags ?? []).join(', '));
-  const [ingredients, setIngredients] = useState<QuantityLine[]>(initial?.ingredients ?? []);
-  const [steps, setSteps] = useState<string[]>(initial?.steps ?? []);
-  const [note, setNote] = useState(initial?.note ?? '');
-
-  const [editorTab, setEditorTab] = useState<EditorTab>('ingredients');
-  const [showPasteSteps, setShowPasteSteps] = useState(false);
-  const [pasteStepsRaw, setPasteStepsRaw] = useState('');
-  const [photoBusy, setPhotoBusy] = useState(false);
-  const [photoError, setPhotoError] = useState<string | null>(null);
-
-  // Assistant IA (Gemini)
-  const [aiOpen, setAiOpen] = useState(initialAiOpen);
-  const [aiMode, setAiMode] = useState<AiMode>('url');
   const [aiConfigured, setAiConfigured] = useState<boolean | null>(null);
   const [aiUrl, setAiUrl] = useState('');
+  const [showAlt, setShowAlt] = useState(false);
   const [aiText, setAiText] = useState('');
   const [aiImage, setAiImage] = useState<{ base64: string; mimeType: string; name: string } | null>(null);
-  const [aiLoading, setAiLoading] = useState(false);
-  const [aiError, setAiError] = useState<string | null>(null);
-  const [unmatchedAi, setUnmatchedAi] = useState<RawImportedIngredient[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     getAiConfig()
@@ -807,25 +784,8 @@ function RecipeEditorModal({
       .catch(() => setAiConfigured(false));
   }, []);
 
-  const perPortion = useMemo(
-    () => scaleSummary(nutrientsForLines(ingredients, foodMap), 1 / Math.max(1, portions)),
-    [ingredients, foodMap, portions],
-  );
-
-  const handleLocalPhoto = async (file: File) => {
-    setPhotoBusy(true);
-    setPhotoError(null);
-    try {
-      const res = await compressImageFileToDataUrl(file, { maxDimension: 720, quality: 0.82 });
-      setCoverUrl(res.dataUrl);
-    } catch (err) {
-      setPhotoError(err instanceof Error ? err.message : 'Photo illisible.');
-    } finally {
-      setPhotoBusy(false);
-    }
-  };
-
   const handlePickAiImage = async (file: File) => {
+    setError(null);
     try {
       const res = await compressImageFileToDataUrl(file, {
         maxDimension: 1400,
@@ -834,47 +794,285 @@ function RecipeEditorModal({
       });
       setAiImage({ base64: res.base64, mimeType: res.mimeType, name: file.name });
     } catch (err) {
-      setAiError(err instanceof Error ? err.message : 'Image illisible.');
+      setError(err instanceof Error ? err.message : 'Image illisible.');
     }
   };
 
-  const handleAnalyzeWithAi = async () => {
-    setAiLoading(true);
-    setAiError(null);
+  const canAnalyze = showAlt ? Boolean(aiText.trim() || aiImage) : Boolean(aiUrl.trim());
+
+  const handleAnalyze = async () => {
+    if (!canAnalyze || loading) return;
+    setLoading(true);
+    setError(null);
     try {
       const draft = await extractRecipeWithAi(
-        aiMode === 'url'
-          ? { url: aiUrl.trim() }
-          : {
+        showAlt
+          ? {
               text: aiText.trim() || undefined,
               imageBase64: aiImage?.base64,
               imageMime: aiImage?.mimeType,
-            },
+            }
+          : { url: aiUrl.trim() },
       );
-      if (draft.name) setName(draft.name);
-      const dt = normalizeDishType(draft.dishType);
-      setDishType(dt);
-      setDishStyle(inferDishStyle(draft.name || name, dt));
-      if (draft.portions && draft.portions >= 1) setPortions(Math.round(draft.portions));
-      if (draft.prepMinutes && draft.prepMinutes >= 1) setPrepMinutes(Math.round(draft.prepMinutes));
-      if (draft.fridgeDays && draft.fridgeDays >= 1) setFridgeDays(Math.round(draft.fridgeDays));
-      if (draft.coverUrl) setCoverUrl(draft.coverUrl);
-      if (draft.source) setSource(draft.source);
-      if (draft.note) setNote(draft.note);
-      if (draft.tags && draft.tags.length > 0) setTagsText(draft.tags.join(', '));
-      if (Array.isArray(draft.steps) && draft.steps.length > 0) {
-        setSteps(draft.steps.map((s) => s.trim()).filter(Boolean));
-      }
-      if (Array.isArray(draft.ingredients) && draft.ingredients.length > 0) {
-        const res = matchRawIngredients(draft.ingredients, foods, false);
-        setIngredients(res.matched);
-        setUnmatchedAi(res.unmatched);
-      }
-      setAiOpen(false);
+      onExtracted(draft);
     } catch (err) {
-      setAiError(err instanceof Error ? err.message : "Échec de l'analyse Gemini.");
+      setError(err instanceof Error ? err.message : "Échec de l’analyse Gemini.");
     } finally {
-      setAiLoading(false);
+      setLoading(false);
+    }
+  };
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title="Nouvelle recette par lien"
+      width="max-w-[540px]"
+    >
+      <div className="space-y-4">
+        {aiConfigured === false ? (
+          <div className="p-4 rounded-2xl bg-[#FFF9E8] border border-[#F5D782]/70 space-y-3">
+            <p className="text-xs font-semibold text-[#6B4E08] leading-relaxed">
+              Pour récupérer automatiquement une recette depuis un lien, une description ou une photo,
+              ajoute d’abord ta clé API Gemini dans les paramètres.
+            </p>
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              className="btn-primary px-4 py-2 rounded-xl text-xs font-bold cursor-pointer"
+            >
+              Configurer ma clé Gemini →
+            </button>
+          </div>
+        ) : (
+          <>
+            {!showAlt ? (
+              <div className="space-y-2.5">
+                <p className="text-xs text-[#646C7D]">
+                  Colle le lien d’une vidéo YouTube ou d’un article de recette. L’IA prépare la fiche que
+                  tu pourras ajuster juste après.
+                </p>
+                <div className="flex gap-2">
+                  <input
+                    type="url"
+                    autoFocus
+                    value={aiUrl}
+                    onChange={(e) => setAiUrl(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        void handleAnalyze();
+                      }
+                    }}
+                    placeholder="https://youtube.com/watch?v=… ou lien d’un article"
+                    className="flex-1 px-3.5 py-2.5 rounded-xl bg-white border border-black/[0.09] text-sm outline-none focus:border-[#2F86EB] focus:ring-2 focus:ring-[#2F86EB]/15 transition-all"
+                  />
+                  <button
+                    type="button"
+                    disabled={loading || !aiUrl.trim()}
+                    onClick={() => void handleAnalyze()}
+                    className="btn-primary px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-1.5 disabled:opacity-45 shrink-0 tactile-btn cursor-pointer"
+                  >
+                    {loading ? <Loader2 size={14} className="animate-spin" /> : null}
+                    {loading ? 'Analyse…' : 'Analyser'}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <textarea
+                  rows={5}
+                  autoFocus
+                  value={aiText}
+                  onChange={(e) => setAiText(e.target.value)}
+                  placeholder="Colle ici le texte d’une recette (description Instagram/YouTube, note, blog…)"
+                  className="w-full p-3.5 rounded-2xl bg-white border border-black/[0.09] text-xs leading-relaxed outline-none focus:border-[#2F86EB] focus:ring-2 focus:ring-[#2F86EB]/15"
+                />
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => aiImageInputRef.current?.click()}
+                      className="btn-secondary px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <ImagePlus size={13} />
+                      {aiImage ? aiImage.name : 'Ajouter une photo'}
+                    </button>
+                    {aiImage && (
+                      <button
+                        type="button"
+                        onClick={() => setAiImage(null)}
+                        className="text-xs text-[#C8294A] font-semibold cursor-pointer"
+                      >
+                        Retirer
+                      </button>
+                    )}
+                    <input
+                      ref={aiImageInputRef}
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) void handlePickAiImage(file);
+                        e.target.value = '';
+                      }}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    disabled={loading || !canAnalyze}
+                    onClick={() => void handleAnalyze()}
+                    className="btn-primary px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 disabled:opacity-45 tactile-btn cursor-pointer"
+                  >
+                    {loading ? <Loader2 size={14} className="animate-spin" /> : null}
+                    {loading ? 'Analyse…' : 'Analyser'}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {error && (
+              <div className="p-3 rounded-xl bg-[#FEF2F2] border border-[#F24E42]/20 text-xs font-semibold text-[#C8294A] flex items-start gap-2">
+                <AlertCircle size={14} className="shrink-0 mt-0.5" />
+                <span>{error}</span>
+              </div>
+            )}
+
+            <div className="pt-2 border-t border-black/[0.06] flex justify-center">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowAlt((v) => !v);
+                  setError(null);
+                }}
+                className="text-xs font-semibold text-[#646C7D] hover:text-[#12151D] transition-colors cursor-pointer"
+              >
+                {showAlt ? '← Revenir au lien YouTube / article' : 'Ou coller du texte / une photo'}
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+function RecipeEditorModal({
+  initial,
+  prefillDraft,
+  onClose,
+}: {
+  initial: Recipe | null;
+  prefillDraft: AiRecipeDraft | null;
+  onClose: () => void;
+}) {
+  const { today, foods, foodMap, mutate } = useSitos();
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
+  const photoPopoverRef = useRef<HTMLDivElement | null>(null);
+  const stepRefs = useRef<(HTMLTextAreaElement | null)[]>([]);
+
+  const initialMatched = useMemo(() => {
+    if (!prefillDraft || !Array.isArray(prefillDraft.ingredients) || prefillDraft.ingredients.length === 0) {
+      return { matched: [] as QuantityLine[], unmatched: [] as RawImportedIngredient[] };
+    }
+    return matchRawIngredients(prefillDraft.ingredients, foods, false);
+    // Calculé une seule fois à l'ouverture depuis le brouillon importé
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const initialDishType = prefillDraft ? normalizeDishType(prefillDraft.dishType) : (initial?.dishType ?? 'Plat');
+  const initialName = prefillDraft?.name ?? initial?.name ?? '';
+
+  const [name, setName] = useState(initialName);
+  const [dishType, setDishType] = useState<DishType>(initialDishType);
+  const [status, setStatus] = useState<RecipeStatus>(initial?.status ?? 'validee');
+  const [portions, setPortions] = useState(
+    prefillDraft?.portions && prefillDraft.portions >= 1
+      ? Math.round(prefillDraft.portions)
+      : (initial?.portions ?? 2),
+  );
+  const [fridgeDays, setFridgeDays] = useState(
+    prefillDraft?.fridgeDays && prefillDraft.fridgeDays >= 1
+      ? Math.round(prefillDraft.fridgeDays)
+      : (initial?.fridgeDays ?? 3),
+  );
+  const [prepMinutes, setPrepMinutes] = useState(
+    prefillDraft?.prepMinutes && prefillDraft.prepMinutes >= 1
+      ? Math.round(prefillDraft.prepMinutes)
+      : (initial?.prepMinutes ?? 20),
+  );
+  const [dishStyle, setDishStyle] = useState<DishStyle>(
+    prefillDraft ? inferDishStyle(initialName, initialDishType) : (initial?.dishStyle ?? 'bowl'),
+  );
+  const [coverUrl, setCoverUrl] = useState(prefillDraft?.coverUrl ?? initial?.coverUrl ?? '');
+  const [source, setSource] = useState(prefillDraft?.source ?? initial?.source ?? '');
+  const [tagsText, setTagsText] = useState(
+    prefillDraft?.tags && prefillDraft.tags.length > 0
+      ? prefillDraft.tags.join(', ')
+      : (initial?.tags ?? []).join(', '),
+  );
+  const [ingredients, setIngredients] = useState<QuantityLine[]>(
+    prefillDraft ? initialMatched.matched : (initial?.ingredients ?? []),
+  );
+  const [unmatchedAi, setUnmatchedAi] = useState<RawImportedIngredient[]>(initialMatched.unmatched);
+  const [steps, setSteps] = useState<string[]>(() => {
+    const raw =
+      prefillDraft && Array.isArray(prefillDraft.steps) && prefillDraft.steps.length > 0
+        ? prefillDraft.steps.map((s) => s.trim()).filter(Boolean)
+        : (initial?.steps ?? []);
+    return raw.length > 0 ? raw : [''];
+  });
+  const [note, setNote] = useState(prefillDraft?.note ?? initial?.note ?? '');
+
+  // Photo popover state
+  const [photoMenuOpen, setPhotoMenuOpen] = useState(false);
+  const [showPhotoUrlInput, setShowPhotoUrlInput] = useState(false);
+  const [photoUrlDraft, setPhotoUrlDraft] = useState('');
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+
+  // Paste steps & collapsible notes
+  const [showPasteSteps, setShowPasteSteps] = useState(false);
+  const [pasteStepsRaw, setPasteStepsRaw] = useState('');
+  const [showNotes, setShowNotes] = useState(
+    Boolean(
+      (prefillDraft?.note ?? initial?.note ?? '').trim() ||
+        (prefillDraft?.source ?? initial?.source ?? '').trim() ||
+        ((prefillDraft?.tags?.length ?? 0) > 0 || (initial?.tags?.length ?? 0) > 0),
+    ),
+  );
+
+  useEffect(() => {
+    if (!photoMenuOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (photoPopoverRef.current && !photoPopoverRef.current.contains(e.target as Node)) {
+        setPhotoMenuOpen(false);
+        setShowPhotoUrlInput(false);
+      }
+    };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [photoMenuOpen]);
+
+  const perPortion = useMemo(
+    () => scaleSummary(nutrientsForLines(ingredients, foodMap), 1 / Math.max(1, portions)),
+    [ingredients, foodMap, portions],
+  );
+
+  const addedFoodIds = useMemo(() => new Set(ingredients.map((i) => i.foodId)), [ingredients]);
+
+  const handleLocalPhoto = async (file: File) => {
+    setPhotoBusy(true);
+    setPhotoError(null);
+    setPhotoMenuOpen(false);
+    try {
+      const res = await compressImageFileToDataUrl(file, { maxDimension: 720, quality: 0.82 });
+      setCoverUrl(res.dataUrl);
+    } catch (err) {
+      setPhotoError(err instanceof Error ? err.message : 'Photo illisible.');
+    } finally {
+      setPhotoBusy(false);
     }
   };
 
@@ -891,7 +1089,12 @@ function RecipeEditorModal({
       ...prev,
       {
         foodId: placeholder.id,
-        amount: raw.amount && raw.amount > 0 ? roundDisplay(raw.amount, unit === 'piece' ? 2 : 0) : unit === 'piece' ? 1 : 100,
+        amount:
+          raw.amount && raw.amount > 0
+            ? roundDisplay(raw.amount, unit === 'piece' ? 2 : 0)
+            : unit === 'piece'
+              ? 1
+              : 100,
         unit,
         note: raw.note ?? undefined,
       },
@@ -911,7 +1114,12 @@ function RecipeEditorModal({
       }
       toAddLines.push({
         foodId: placeholder.id,
-        amount: raw.amount && raw.amount > 0 ? roundDisplay(raw.amount, unit === 'piece' ? 2 : 0) : unit === 'piece' ? 1 : 100,
+        amount:
+          raw.amount && raw.amount > 0
+            ? roundDisplay(raw.amount, unit === 'piece' ? 2 : 0)
+            : unit === 'piece'
+              ? 1
+              : 100,
         unit,
         note: raw.note ?? undefined,
       });
@@ -950,6 +1158,11 @@ function RecipeEditorModal({
       copy.splice(target, 0, item);
       return copy;
     });
+  };
+
+  const insertStepAfter = (idx: number) => {
+    setSteps((prev) => [...prev.slice(0, idx + 1), '', ...prev.slice(idx + 1)]);
+    window.setTimeout(() => stepRefs.current[idx + 1]?.focus(), 20);
   };
 
   const handleSave = () => {
@@ -999,24 +1212,7 @@ function RecipeEditorModal({
       open
       onClose={onClose}
       title={initial ? 'Modifier la recette' : 'Nouvelle recette'}
-      subtitle="Les valeurs nutritionnelles se calculent automatiquement depuis le catalogue"
-      width="max-w-[780px]"
-      headerExtra={
-        !initial && (
-          <button
-            type="button"
-            onClick={() => setAiOpen((v) => !v)}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
-              aiOpen
-                ? 'bg-[#2F86EB] text-white'
-                : 'bg-[#EDF5FF] hover:bg-[#DCEBFF] text-[#1D6AD2]'
-            }`}
-          >
-            <Link2 size={13} />
-            Importer via lien / IA
-          </button>
-        )
-      }
+      width="max-w-[920px]"
       footer={
         <>
           <div className="flex items-center gap-3 text-xs font-semibold text-[#5E6676] tabular">
@@ -1046,146 +1242,15 @@ function RecipeEditorModal({
               disabled={!name.trim()}
               className="btn-primary px-5 py-2.5 rounded-xl disabled:opacity-40 text-xs font-bold tactile-btn cursor-pointer"
             >
-              Enregistrer la recette
+              Enregistrer
             </button>
           </div>
         </>
       }
     >
-      {/* AI Quick Import Panel */}
-      {aiOpen && (
-        <section className="p-4 rounded-2xl bg-[#F3F8FF] border border-[#2F86EB]/20 space-y-3 animate-pop-up">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <div className="text-xs font-bold text-[#144DA3]">
-                Import automatique avec Gemini
-              </div>
-              <div className="text-[11px] text-[#516A8E]">
-                Colle un lien YouTube, un article recette, du texte ou une photo pour pré-remplir la fiche.
-              </div>
-            </div>
-            <div className="flex items-center p-0.5 rounded-xl bg-white border border-black/[0.07] gap-0.5">
-              {(
-                [
-                  { id: 'url', label: 'Lien web / YouTube' },
-                  { id: 'text', label: 'Texte / Photo' },
-                ] as const
-              ).map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => setAiMode(m.id)}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
-                    aiMode === m.id ? 'bg-[#2F86EB] text-white' : 'text-[#586070]'
-                  }`}
-                >
-                  {m.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {aiConfigured === false ? (
-            <div className="p-3 rounded-xl bg-white border border-[#F59E0B]/35 flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="text-[#7C4D00] font-semibold">
-                Configure ta clé API Gemini dans les paramètres pour activer l’analyse.
-              </span>
-              <button
-                type="button"
-                onClick={onOpenSettings}
-                className="px-3 py-1.5 rounded-lg bg-[#12151D] text-white text-[11px] font-bold cursor-pointer"
-              >
-                Ouvrir les paramètres →
-              </button>
-            </div>
-          ) : (
-            <>
-              {aiMode === 'url' ? (
-                <div className="flex gap-2">
-                  <input
-                    type="url"
-                    value={aiUrl}
-                    onChange={(e) => setAiUrl(e.target.value)}
-                    placeholder="https://youtube.com/watch?v=… ou URL d’un blog de recettes"
-                    className="flex-1 px-3.5 py-2 rounded-xl bg-white border border-black/[0.08] text-xs outline-none focus:border-[#2F86EB]"
-                  />
-                  <button
-                    type="button"
-                    disabled={aiLoading || !aiUrl.trim()}
-                    onClick={() => void handleAnalyzeWithAi()}
-                    className="px-4 py-2 rounded-xl bg-[#2F86EB] hover:bg-[#1D6AD2] disabled:opacity-45 text-white text-xs font-bold flex items-center gap-1.5 shrink-0 cursor-pointer"
-                  >
-                    {aiLoading ? <Loader2 size={13} className="animate-spin" /> : null}
-                    {aiLoading ? 'Analyse…' : 'Analyser'}
-                  </button>
-                </div>
-              ) : (
-                <div className="space-y-2">
-                  <textarea
-                    rows={3}
-                    value={aiText}
-                    onChange={(e) => setAiText(e.target.value)}
-                    placeholder="Colle ici le texte brut d’une recette (description Instagram/YouTube, blog, note…)"
-                    className="w-full p-3 rounded-xl bg-white border border-black/[0.08] text-xs outline-none focus:border-[#2F86EB]"
-                  />
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => aiImageInputRef.current?.click()}
-                        className="px-3 py-1.5 rounded-xl bg-white border border-black/[0.09] text-xs font-bold text-[#3B4252] flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <ImagePlus size={13} />
-                        {aiImage ? aiImage.name : 'Ajouter une photo'}
-                      </button>
-                      {aiImage && (
-                        <button
-                          type="button"
-                          onClick={() => setAiImage(null)}
-                          className="text-xs text-[#C8294A] font-semibold cursor-pointer"
-                        >
-                          Retirer
-                        </button>
-                      )}
-                      <input
-                        ref={aiImageInputRef}
-                        type="file"
-                        accept="image/*"
-                        className="hidden"
-                        onChange={(e) => {
-                          const file = e.target.files?.[0];
-                          if (file) void handlePickAiImage(file);
-                          e.target.value = '';
-                        }}
-                      />
-                    </div>
-                    <button
-                      type="button"
-                      disabled={aiLoading || (!aiText.trim() && !aiImage)}
-                      onClick={() => void handleAnalyzeWithAi()}
-                      className="px-4 py-2 rounded-xl bg-[#2F86EB] hover:bg-[#1D6AD2] disabled:opacity-45 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-                    >
-                      {aiLoading ? <Loader2 size={13} className="animate-spin" /> : null}
-                      {aiLoading ? 'Analyse…' : 'Analyser avec Gemini'}
-                    </button>
-                  </div>
-                </div>
-              )}
-              {aiError && (
-                <div className="p-2.5 rounded-xl bg-[#FEF2F2] border border-[#F24E42]/20 text-xs font-semibold text-[#C8294A] flex items-start gap-2">
-                  <AlertCircle size={14} className="shrink-0 mt-0.5" />
-                  <span>{aiError}</span>
-                </div>
-              )}
-            </>
-          )}
-        </section>
-      )}
-
-      {/* Visual & Core Identity */}
-      <div className="p-4 rounded-2xl bg-white border border-black/[0.07] space-y-4">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
-          {/* Clickable / drag-drop photo preview */}
+      {/* Compact Identity Card with clickable photo popover */}
+      <div className="p-4 rounded-2xl bg-white border border-black/[0.07] flex flex-col sm:flex-row items-start sm:items-center gap-4">
+        <div ref={photoPopoverRef} className="relative shrink-0">
           <div
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => {
@@ -1193,234 +1258,269 @@ function RecipeEditorModal({
               const file = e.dataTransfer.files?.[0];
               if (file && file.type.startsWith('image/')) void handleLocalPhoto(file);
             }}
-            onClick={() => photoInputRef.current?.click()}
-            title="Clique ou dépose une photo depuis ton Mac"
-            className="relative group cursor-pointer shrink-0"
+            onClick={() => {
+              setPhotoMenuOpen((v) => !v);
+              setShowPhotoUrlInput(false);
+              setPhotoUrlDraft(coverUrl.startsWith('data:') ? '' : coverUrl);
+            }}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setPhotoMenuOpen((v) => !v);
+              }
+            }}
+            title="Changer la photo ou le visuel"
+            className="relative group cursor-pointer rounded-full focus:outline-none focus:ring-2 focus:ring-[#FF5A26]/40"
           >
             <DishVisual
               style={dishStyle}
               coverUrl={coverUrl.trim() || undefined}
-              size={104}
+              size={92}
               alt={name || 'Aperçu'}
             />
-            <div className="absolute inset-0 rounded-full bg-black/0 group-hover:bg-black/40 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100">
-              {photoBusy ? (
-                <Loader2 size={20} className="text-white animate-spin" />
-              ) : (
-                <ImagePlus size={20} className="text-white" />
-              )}
-            </div>
-            <input
-              ref={photoInputRef}
-              type="file"
-              accept="image/*"
-              className="hidden"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) void handleLocalPhoto(file);
-                e.target.value = '';
-              }}
-            />
+            <span className="absolute -bottom-0.5 -right-0.5 w-7 h-7 rounded-full bg-white border border-black/[0.1] shadow-sm flex items-center justify-center text-[#4C5364] group-hover:text-[#FF5A26] group-hover:scale-105 transition-all">
+              {photoBusy ? <Loader2 size={13} className="animate-spin" /> : <Camera size={13} />}
+            </span>
           </div>
 
-          <div className="flex-1 w-full space-y-2.5">
+          <input
+            ref={photoInputRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) void handleLocalPhoto(file);
+              e.target.value = '';
+            }}
+          />
+
+          {/* Photo picker popover */}
+          {photoMenuOpen && (
+            <div className="absolute left-0 top-[calc(100%+10px)] z-50 w-[268px] p-2 rounded-2xl bg-white border border-black/[0.09] shadow-[0_20px_48px_-12px_rgba(15,23,42,0.28)] space-y-1.5 animate-pop-up">
+              <button
+                type="button"
+                onClick={() => photoInputRef.current?.click()}
+                className="w-full px-3 py-2 rounded-xl flex items-center gap-2.5 text-xs font-bold text-[#12151D] hover:bg-[#F3F5F9] transition-colors cursor-pointer"
+              >
+                <ImagePlus size={14} className="text-[#FF5A26]" />
+                Photo sur mon Mac
+              </button>
+
+              {!showPhotoUrlInput ? (
+                <button
+                  type="button"
+                  onClick={() => setShowPhotoUrlInput(true)}
+                  className="w-full px-3 py-2 rounded-xl flex items-center gap-2.5 text-xs font-bold text-[#12151D] hover:bg-[#F3F5F9] transition-colors cursor-pointer"
+                >
+                  <Link2 size={14} className="text-[#2F86EB]" />
+                  Coller un lien photo
+                </button>
+              ) : (
+                <div className="px-2 py-1.5 flex items-center gap-1.5">
+                  <input
+                    type="url"
+                    autoFocus
+                    value={photoUrlDraft}
+                    onChange={(e) => setPhotoUrlDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        if (photoUrlDraft.trim()) setCoverUrl(photoUrlDraft.trim());
+                        setPhotoMenuOpen(false);
+                        setShowPhotoUrlInput(false);
+                      }
+                    }}
+                    placeholder="https://…"
+                    className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-[#F6F7FA] border border-black/[0.08] text-xs outline-none focus:border-[#2F86EB]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (photoUrlDraft.trim()) setCoverUrl(photoUrlDraft.trim());
+                      setPhotoMenuOpen(false);
+                      setShowPhotoUrlInput(false);
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg bg-[#12151D] text-white text-[11px] font-bold cursor-pointer"
+                  >
+                    OK
+                  </button>
+                </div>
+              )}
+
+              <div className="pt-1.5 border-t border-black/[0.06] px-1.5 space-y-1.5">
+                <div className="text-[10.5px] font-bold text-[#8E96A6] px-1">Visuel studio</div>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {DISH_STYLES.map((st) => (
+                    <button
+                      key={st.id}
+                      type="button"
+                      onClick={() => {
+                        setDishStyle(st.id);
+                        setCoverUrl('');
+                        setPhotoMenuOpen(false);
+                      }}
+                      title={st.label}
+                      className={`p-1 rounded-xl flex flex-col items-center gap-0.5 border transition-all cursor-pointer ${
+                        !coverUrl && dishStyle === st.id
+                          ? 'border-[#FF5A26] bg-[#FFF7F4]'
+                          : 'border-transparent hover:bg-[#F5F6F9]'
+                      }`}
+                    >
+                      <DishVisual style={st.id} size={32} />
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {coverUrl && (
+                <div className="pt-1 border-t border-black/[0.06]">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCoverUrl('');
+                      setPhotoMenuOpen(false);
+                    }}
+                    className="w-full px-3 py-1.5 rounded-xl flex items-center gap-2 text-xs font-semibold text-[#C8294A] hover:bg-[#FDECEF] transition-colors cursor-pointer"
+                  >
+                    <Trash2 size={13} />
+                    Retirer la photo
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="flex-1 w-full space-y-3">
+          <div className="space-y-1">
             <input
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Nom de la recette"
-              className="w-full px-3.5 py-2.5 rounded-xl bg-[#F6F7FA] border border-black/[0.07] text-[15px] font-bold outline-none focus:border-[#FF5A26] focus:bg-white transition-all"
+              className="w-full px-3.5 py-2 rounded-xl bg-[#F6F7FA] border border-transparent focus:border-[#FF5A26] focus:bg-white font-display text-[19px] font-bold tracking-tight text-[#12151D] placeholder:text-[#A0A7B4] outline-none transition-all"
             />
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => photoInputRef.current?.click()}
-                className="btn-secondary px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-              >
-                <ImagePlus size={13} className="text-[#FF5A26]" />
-                Photo sur mon Mac
-              </button>
-              <input
-                type="url"
-                value={coverUrl.startsWith('data:') ? '' : coverUrl}
-                onChange={(e) => setCoverUrl(e.target.value)}
-                placeholder={
-                  coverUrl.startsWith('data:')
-                    ? 'Photo locale chargée (colle un lien pour remplacer)'
-                    : 'Ou colle un lien photo (https://…)'
-                }
-                className="flex-1 min-w-[180px] px-3 py-1.5 rounded-xl bg-[#F6F7FA] border border-black/[0.07] text-xs outline-none focus:border-[#FF5A26] focus:bg-white"
+            {photoError && <p className="text-[11px] font-semibold text-[#C8294A] px-1">{photoError}</p>}
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+            <div className="col-span-2 sm:col-span-1 space-y-1">
+              <span className="block text-[10.5px] font-bold text-[#8E96A6]">Type</span>
+              <Select<DishType>
+                size="sm"
+                ariaLabel="Type de plat"
+                value={dishType}
+                onChange={setDishType}
+                options={DISH_TYPE_SELECT_OPTIONS}
+                className="w-full"
               />
-              {coverUrl && (
-                <button
-                  type="button"
-                  onClick={() => setCoverUrl('')}
-                  className="text-xs font-semibold text-[#C8294A] hover:underline cursor-pointer"
-                >
-                  Retirer
-                </button>
-              )}
             </div>
-            {photoError && <p className="text-[11px] font-semibold text-[#C8294A]">{photoError}</p>}
-          </div>
-        </div>
 
-        {/* Metadata row (ZERO native select) */}
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 pt-2 border-t border-black/[0.05]">
-          <div className="space-y-1 col-span-2 sm:col-span-1">
-            <span className="block text-[11px] font-bold text-[#767F90]">Type</span>
-            <Select<DishType>
-              ariaLabel="Type de plat"
-              value={dishType}
-              onChange={setDishType}
-              options={DISH_TYPE_SELECT_OPTIONS}
-              className="w-full"
-            />
-          </div>
-
-          <div className="space-y-1 col-span-2 sm:col-span-1">
-            <span className="block text-[11px] font-bold text-[#767F90]">Statut</span>
-            <div className="mac-well p-0.5 rounded-xl grid grid-cols-2 gap-0.5 h-[34px]">
-              {(
-                [
-                  { id: 'a-tester', label: 'À tester' },
-                  { id: 'validee', label: 'Validée' },
-                ] as const
-              ).map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={() => setStatus(s.id)}
-                  className={`rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
-                    status === s.id
-                      ? s.id === 'validee'
-                        ? 'bg-[#1FB36D] text-white shadow-xs'
-                        : 'bg-[#FF5A26] text-white shadow-xs'
-                      : 'text-[#5E6676] hover:text-[#12151D]'
-                  }`}
-                >
-                  {s.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <label className="space-y-1">
-            <span className="block text-[11px] font-bold text-[#767F90]">Portions</span>
-            <input
-              type="number"
-              min="1"
-              max="20"
-              value={portions}
-              onChange={(e) => setPortions(Math.max(1, Number(e.target.value) || 1))}
-              className="w-full px-2.5 py-2 rounded-xl bg-[#F6F7FA] border border-black/[0.08] text-xs font-bold tabular outline-none focus:border-[#FF5A26]"
-            />
-          </label>
-          <label className="space-y-1">
-            <span className="block text-[11px] font-bold text-[#767F90]">Prépa (min)</span>
-            <input
-              type="number"
-              min="1"
-              value={prepMinutes}
-              onChange={(e) => setPrepMinutes(Math.max(1, Number(e.target.value) || 10))}
-              className="w-full px-2.5 py-2 rounded-xl bg-[#F6F7FA] border border-black/[0.08] text-xs font-bold tabular outline-none focus:border-[#FF5A26]"
-            />
-          </label>
-          <label className="space-y-1">
-            <span className="block text-[11px] font-bold text-[#767F90]">Frigo (j)</span>
-            <input
-              type="number"
-              min="1"
-              max="14"
-              value={fridgeDays}
-              onChange={(e) => setFridgeDays(Math.max(1, Number(e.target.value) || 3))}
-              className="w-full px-2.5 py-2 rounded-xl bg-[#F6F7FA] border border-black/[0.08] text-xs font-bold tabular outline-none focus:border-[#FF5A26]"
-            />
-          </label>
-        </div>
-
-        {/* Compact studio dish style picker (when no custom photo) */}
-        {!coverUrl && (
-          <div className="space-y-1.5 pt-2 border-t border-black/[0.05]">
-            <div className="text-[11px] font-bold text-[#767F90]">Visuel studio par défaut</div>
-            <div className="grid grid-cols-4 sm:grid-cols-8 gap-1.5">
-              {DISH_STYLES.map((st) => (
-                <button
-                  key={st.id}
-                  type="button"
-                  onClick={() => setDishStyle(st.id)}
-                  className={`p-1.5 rounded-xl bg-[#FAFBFD] border flex flex-col items-center gap-0.5 transition-all cursor-pointer ${
-                    dishStyle === st.id
-                      ? 'border-[#FF5A26] ring-2 ring-[#FF5A26]/20 bg-white'
-                      : 'border-black/[0.06] hover:border-black/[0.15]'
-                  }`}
-                >
-                  <DishVisual style={st.id} size={34} />
-                  <span className="text-[9.5px] font-bold text-[#3B4252] truncate w-full text-center">
-                    {st.label}
-                  </span>
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Section tabs */}
-      <div className="mac-well p-1 rounded-2xl grid grid-cols-3 gap-1">
-        {(
-          [
-            { id: 'ingredients', label: `Ingrédients (${ingredients.length})` },
-            { id: 'steps', label: `Étapes (${steps.length})` },
-            { id: 'notes', label: 'Notes & infos' },
-          ] as const
-        ).map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => setEditorTab(t.id)}
-            className={`py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-              editorTab === t.id ? 'bg-white text-[#12151D] shadow-xs' : 'text-[#5E6676] hover:text-[#12151D]'
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-
-      {/* Tab 1: Ingredients */}
-      {editorTab === 'ingredients' && (
-        <div className="space-y-4">
-          {unmatchedAi.length > 0 && (
-            <div className="p-3.5 rounded-2xl bg-[#FFF9E8] border border-[#F5D782]/70 space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-bold text-[#6B4E08]">
-                  {unmatchedAi.length} ingrédient{unmatchedAi.length > 1 ? 's' : ''} détecté
-                  {unmatchedAi.length > 1 ? 's' : ''} par l’IA non trouvé{unmatchedAi.length > 1 ? 's' : ''} dans
-                  le catalogue
-                </span>
-                <button
-                  type="button"
-                  onClick={createAllUnmatched}
-                  className="px-2.5 py-1 rounded-lg bg-[#6B4E08] text-white text-[11px] font-bold cursor-pointer"
-                >
-                  Tout créer &amp; ajouter
-                </button>
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {unmatchedAi.map((u, i) => (
+            <div className="col-span-2 sm:col-span-1 space-y-1">
+              <span className="block text-[10.5px] font-bold text-[#8E96A6]">Statut</span>
+              <div className="mac-well p-0.5 rounded-xl grid grid-cols-2 gap-0.5 h-[32px]">
+                {(
+                  [
+                    { id: 'a-tester', label: 'À tester' },
+                    { id: 'validee', label: 'Validée' },
+                  ] as const
+                ).map((s) => (
                   <button
-                    key={`${u.name}-${i}`}
+                    key={s.id}
                     type="button"
-                    onClick={() => addPlaceholderIngredient(u)}
-                    className="px-2.5 py-1 rounded-full bg-white border border-[#E5C15E] text-[11px] font-semibold text-[#5C4103] hover:bg-[#FFF3CC] cursor-pointer"
+                    onClick={() => setStatus(s.id)}
+                    className={`rounded-lg text-[10.5px] font-bold transition-all cursor-pointer ${
+                      status === s.id
+                        ? s.id === 'validee'
+                          ? 'bg-[#1FB36D] text-white shadow-xs'
+                          : 'bg-[#FF5A26] text-white shadow-xs'
+                        : 'text-[#5E6676] hover:text-[#12151D]'
+                    }`}
                   >
-                    + {u.raw || u.name}
+                    {s.label}
                   </button>
                 ))}
               </div>
             </div>
-          )}
+
+            <label className="space-y-1">
+              <span className="block text-[10.5px] font-bold text-[#8E96A6]">Portions</span>
+              <input
+                type="number"
+                min="1"
+                max="20"
+                value={portions}
+                onChange={(e) => setPortions(Math.max(1, Number(e.target.value) || 1))}
+                className="w-full h-[32px] px-2.5 rounded-xl bg-[#F6F7FA] border border-black/[0.08] text-xs font-bold tabular outline-none focus:border-[#FF5A26]"
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="block text-[10.5px] font-bold text-[#8E96A6]">Prépa (min)</span>
+              <input
+                type="number"
+                min="1"
+                value={prepMinutes}
+                onChange={(e) => setPrepMinutes(Math.max(1, Number(e.target.value) || 10))}
+                className="w-full h-[32px] px-2.5 rounded-xl bg-[#F6F7FA] border border-black/[0.08] text-xs font-bold tabular outline-none focus:border-[#FF5A26]"
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="block text-[10.5px] font-bold text-[#8E96A6]">Frigo (j)</span>
+              <input
+                type="number"
+                min="1"
+                max="14"
+                value={fridgeDays}
+                onChange={(e) => setFridgeDays(Math.max(1, Number(e.target.value) || 3))}
+                className="w-full h-[32px] px-2.5 rounded-xl bg-[#F6F7FA] border border-black/[0.08] text-xs font-bold tabular outline-none focus:border-[#FF5A26]"
+              />
+            </label>
+          </div>
+        </div>
+      </div>
+
+      {/* Unmatched AI ingredients banner (only when prefilled from link/AI) */}
+      {unmatchedAi.length > 0 && (
+        <div className="p-3.5 rounded-2xl bg-[#FFF9E8] border border-[#F5D782]/70 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-bold text-[#6B4E08]">
+              {unmatchedAi.length} ingrédient{unmatchedAi.length > 1 ? 's' : ''} non trouvé
+              {unmatchedAi.length > 1 ? 's' : ''} dans le catalogue
+            </span>
+            <button
+              type="button"
+              onClick={createAllUnmatched}
+              className="px-2.5 py-1 rounded-lg bg-[#6B4E08] text-white text-[11px] font-bold cursor-pointer"
+            >
+              Tout créer &amp; ajouter
+            </button>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {unmatchedAi.map((u, i) => (
+              <button
+                key={`${u.name}-${i}`}
+                type="button"
+                onClick={() => addPlaceholderIngredient(u)}
+                className="px-2.5 py-1 rounded-full bg-white border border-[#E5C15E] text-[11px] font-semibold text-[#5C4103] hover:bg-[#FFF3CC] cursor-pointer"
+              >
+                + {u.raw || u.name}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* 2-Column Editorial Composition: Ingredients | Preparation */}
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
+        {/* Left: Ingredients with persistent icons + 1-click quickAdd */}
+        <section className="md:col-span-6 space-y-3">
+          <div className="flex items-center justify-between px-0.5">
+            <h3 className="font-display text-[15px] font-bold text-[#12151D]">Ingrédients</h3>
+            <span className="text-xs font-semibold text-[#8E96A6] tabular">{ingredients.length}</span>
+          </div>
 
           {ingredients.length > 0 && (
             <div className="rounded-2xl bg-white border border-black/[0.07] divide-y divide-black/[0.05]">
@@ -1431,22 +1531,29 @@ function RecipeEditorModal({
                 return (
                   <div
                     key={`${ing.foodId}-${idx}`}
-                    className="px-3.5 py-2.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2"
+                    className="group px-3 py-2 flex items-center justify-between gap-2"
                   >
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <div className="text-xs font-bold text-[#12151D] truncate">
-                        {food?.name ?? ing.foodId}
-                      </div>
-                      <input
-                        type="text"
-                        value={ing.note ?? ''}
-                        onChange={(e) => updateIngredient(idx, { note: e.target.value || undefined })}
-                        placeholder="Précision (ex. râpé, coupé en dés…)"
-                        className="w-full max-w-[240px] px-2 py-0.5 rounded-md bg-transparent hover:bg-[#F5F6F9] focus:bg-[#F5F6F9] text-[11px] text-[#646C7D] outline-none"
+                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                      <FoodChipVisual
+                        category={food?.category ?? 'épicerie'}
+                        foodId={ing.foodId}
+                        size={32}
                       />
+                      <div className="min-w-0 flex-1">
+                        <div className="text-[12.5px] font-semibold text-[#12151D] truncate">
+                          {food?.name ?? ing.foodId}
+                        </div>
+                        <input
+                          type="text"
+                          value={ing.note ?? ''}
+                          onChange={(e) => updateIngredient(idx, { note: e.target.value || undefined })}
+                          placeholder="Précision…"
+                          className="w-full px-1 -ml-1 py-0.5 rounded bg-transparent hover:bg-[#F5F6F9] focus:bg-[#F5F6F9] text-[10.5px] text-[#767F90] placeholder:text-[#B4BAC6] outline-none"
+                        />
+                      </div>
                     </div>
 
-                    <div className="flex items-center gap-1.5 shrink-0">
+                    <div className="flex items-center gap-1 shrink-0">
                       <button
                         type="button"
                         onClick={() =>
@@ -1457,7 +1564,7 @@ function RecipeEditorModal({
                         className="w-6 h-6 rounded-lg bg-[#F2F4F8] hover:bg-[#E7EAF1] flex items-center justify-center text-[#5A6170] cursor-pointer"
                         aria-label="Diminuer"
                       >
-                        <Minus size={11} />
+                        <Minus size={10} />
                       </button>
                       <input
                         type="number"
@@ -1468,7 +1575,7 @@ function RecipeEditorModal({
                           const v = parseFloat(e.target.value);
                           if (Number.isFinite(v) && v >= 0) updateIngredient(idx, { amount: v });
                         }}
-                        className="w-16 px-1.5 py-1 rounded-lg bg-[#F6F7FA] border border-black/[0.08] text-xs font-bold text-center tabular outline-none focus:border-[#FF5A26]"
+                        className="w-12 px-1 py-1 rounded-lg bg-[#F6F7FA] border border-black/[0.08] text-[11.5px] font-bold text-center tabular outline-none focus:border-[#FF5A26]"
                       />
                       <button
                         type="button"
@@ -1478,7 +1585,7 @@ function RecipeEditorModal({
                         className="w-6 h-6 rounded-lg bg-[#F2F4F8] hover:bg-[#E7EAF1] flex items-center justify-center text-[#5A6170] cursor-pointer"
                         aria-label="Augmenter"
                       >
-                        <Plus size={11} />
+                        <Plus size={10} />
                       </button>
 
                       {units.length > 1 ? (
@@ -1491,40 +1598,42 @@ function RecipeEditorModal({
                             value: u,
                             label: u === 'piece' ? 'pce' : u,
                           }))}
-                          className="w-[62px]"
+                          className="w-[58px]"
                         />
                       ) : (
-                        <span className="text-[11px] font-semibold text-[#767F90] w-8 text-center">
+                        <span className="text-[11px] font-semibold text-[#767F90] w-7 text-center">
                           {ing.unit === 'piece' ? 'pce' : ing.unit}
                         </span>
                       )}
 
-                      <button
-                        type="button"
-                        disabled={idx === 0}
-                        onClick={() => moveIngredient(idx, -1)}
-                        className="w-6 h-6 rounded-lg hover:bg-[#F2F4F8] disabled:opacity-25 flex items-center justify-center text-[#767F90] cursor-pointer"
-                        aria-label="Monter"
-                      >
-                        <ArrowUp size={12} />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={idx === ingredients.length - 1}
-                        onClick={() => moveIngredient(idx, 1)}
-                        className="w-6 h-6 rounded-lg hover:bg-[#F2F4F8] disabled:opacity-25 flex items-center justify-center text-[#767F90] cursor-pointer"
-                        aria-label="Descendre"
-                      >
-                        <ArrowDown size={12} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setIngredients((prev) => prev.filter((_, i) => i !== idx))}
-                        className="w-6 h-6 rounded-lg hover:bg-[#FDECEF] text-[#98A0AE] hover:text-[#D9304F] flex items-center justify-center cursor-pointer"
-                        aria-label="Supprimer"
-                      >
-                        <Trash2 size={13} />
-                      </button>
+                      <div className="flex items-center gap-0.5 opacity-60 group-hover:opacity-100 transition-opacity">
+                        <button
+                          type="button"
+                          disabled={idx === 0}
+                          onClick={() => moveIngredient(idx, -1)}
+                          className="w-5 h-5 rounded hover:bg-[#F2F4F8] disabled:opacity-25 flex items-center justify-center text-[#767F90] cursor-pointer"
+                          aria-label="Monter"
+                        >
+                          <ArrowUp size={11} />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={idx === ingredients.length - 1}
+                          onClick={() => moveIngredient(idx, 1)}
+                          className="w-5 h-5 rounded hover:bg-[#F2F4F8] disabled:opacity-25 flex items-center justify-center text-[#767F90] cursor-pointer"
+                          aria-label="Descendre"
+                        >
+                          <ArrowDown size={11} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setIngredients((prev) => prev.filter((_, i) => i !== idx))}
+                          className="w-5 h-5 rounded hover:bg-[#FDECEF] text-[#98A0AE] hover:text-[#D9304F] flex items-center justify-center cursor-pointer"
+                          aria-label="Supprimer"
+                        >
+                          <Trash2 size={11} />
+                        </button>
+                      </div>
                     </div>
                   </div>
                 );
@@ -1533,111 +1642,34 @@ function RecipeEditorModal({
           )}
 
           <FoodSearch
-            ctaLabel="Ajouter"
-            placeholder="Chercher parmi 3 250+ aliments (saumon, tofu, ail, épices…)"
+            quickAdd
+            addedFoodIds={addedFoodIds}
+            placeholder="Ajouter un ingrédient…"
             onSelect={(line) => setIngredients((prev) => [...prev, line])}
           />
-        </div>
-      )}
+        </section>
 
-      {/* Tab 2: Structured Steps */}
-      {editorTab === 'steps' && (
-        <div className="space-y-3">
-          {steps.length === 0 ? (
-            <div className="p-6 rounded-2xl bg-white border border-black/[0.07] text-center space-y-2">
-              <p className="text-xs font-medium text-[#767F90]">
-                Aucune étape pour le moment. Ajoute-les une par une ou colle ta liste complète.
-              </p>
-            </div>
-          ) : (
-            <ol className="space-y-2.5">
-              {steps.map((step, idx) => (
-                <li
-                  key={idx}
-                  className="p-3 rounded-2xl bg-white border border-black/[0.07] flex items-start gap-3"
-                >
-                  <span className="w-7 h-7 rounded-full bg-[#FFF0EA] text-[#FF5A26] font-display font-bold text-xs flex items-center justify-center shrink-0 mt-1 tabular">
-                    {idx + 1}
-                  </span>
-                  <textarea
-                    rows={Math.max(2, Math.min(6, Math.ceil(step.length / 72)))}
-                    value={step}
-                    onChange={(e) =>
-                      setSteps((prev) => prev.map((s, i) => (i === idx ? e.target.value : s)))
-                    }
-                    onKeyDown={(e) => {
-                      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
-                        e.preventDefault();
-                        setSteps((prev) => [
-                          ...prev.slice(0, idx + 1),
-                          '',
-                          ...prev.slice(idx + 1),
-                        ]);
-                      }
-                    }}
-                    placeholder={`Décris l'étape ${idx + 1}…`}
-                    className="flex-1 px-2.5 py-1.5 rounded-xl bg-[#F8F9FB] border border-transparent focus:border-[#FF5A26] focus:bg-white text-[13px] leading-relaxed outline-none resize-y transition-all"
-                  />
-                  <div className="flex flex-col gap-1 shrink-0">
-                    <button
-                      type="button"
-                      disabled={idx === 0}
-                      onClick={() => moveStep(idx, -1)}
-                      className="w-6 h-6 rounded-lg hover:bg-[#F2F4F8] disabled:opacity-25 flex items-center justify-center text-[#767F90] cursor-pointer"
-                      aria-label="Monter l'étape"
-                    >
-                      <ArrowUp size={12} />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={idx === steps.length - 1}
-                      onClick={() => moveStep(idx, 1)}
-                      className="w-6 h-6 rounded-lg hover:bg-[#F2F4F8] disabled:opacity-25 flex items-center justify-center text-[#767F90] cursor-pointer"
-                      aria-label="Descendre l'étape"
-                    >
-                      <ArrowDown size={12} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSteps((prev) => prev.filter((_, i) => i !== idx))}
-                      className="w-6 h-6 rounded-lg hover:bg-[#FDECEF] text-[#98A0AE] hover:text-[#D9304F] flex items-center justify-center cursor-pointer"
-                      aria-label="Supprimer l'étape"
-                    >
-                      <Trash2 size={12} />
-                    </button>
-                  </div>
-                </li>
-              ))}
-            </ol>
-          )}
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setSteps((prev) => [...prev, ''])}
-              className="btn-secondary px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-            >
-              <Plus size={14} className="text-[#FF5A26]" />
-              Ajouter une étape
-            </button>
+        {/* Right: Preparation steps */}
+        <section className="md:col-span-6 space-y-3">
+          <div className="flex items-center justify-between px-0.5">
+            <h3 className="font-display text-[15px] font-bold text-[#12151D]">Préparation</h3>
             <button
               type="button"
               onClick={() => setShowPasteSteps((v) => !v)}
-              className="px-3.5 py-2 rounded-xl bg-[#F2F4F8] hover:bg-[#E7EAF1] text-xs font-bold text-[#4C5364] cursor-pointer"
+              className="text-[11px] font-semibold text-[#646C7D] hover:text-[#12151D] transition-colors cursor-pointer"
             >
-              Coller une liste d’étapes
+              {showPasteSteps ? 'Fermer' : 'Coller une liste'}
             </button>
-            <span className="text-[11px] text-[#8E96A6] ml-auto">Astuce : ⌘↵ insère l’étape suivante</span>
           </div>
 
           {showPasteSteps && (
-            <div className="p-3.5 rounded-2xl bg-white border border-black/[0.08] space-y-2 animate-pop-up">
+            <div className="p-3 rounded-2xl bg-white border border-black/[0.08] space-y-2 animate-pop-up">
               <textarea
-                rows={5}
+                rows={4}
                 value={pasteStepsRaw}
                 onChange={(e) => setPasteStepsRaw(e.target.value)}
-                placeholder={'1. Couper les légumes\n2. Faire revenir 5 min\n3. Ajouter la sauce et mijoter'}
-                className="w-full p-3 rounded-xl bg-[#F6F7FA] border border-black/[0.07] text-xs leading-relaxed outline-none focus:border-[#FF5A26]"
+                placeholder={'1. Couper les légumes\n2. Faire revenir 5 min\n3. Ajouter la sauce'}
+                className="w-full p-2.5 rounded-xl bg-[#F6F7FA] border border-black/[0.07] text-xs leading-relaxed outline-none focus:border-[#FF5A26]"
               />
               <div className="flex justify-end gap-2">
                 <button
@@ -1646,7 +1678,7 @@ function RecipeEditorModal({
                     setShowPasteSteps(false);
                     setPasteStepsRaw('');
                   }}
-                  className="px-3 py-1.5 rounded-lg text-xs font-bold text-[#646C7D] cursor-pointer"
+                  className="px-2.5 py-1 rounded-lg text-xs font-bold text-[#646C7D] cursor-pointer"
                 >
                   Annuler
                 </button>
@@ -1654,57 +1686,151 @@ function RecipeEditorModal({
                   type="button"
                   onClick={() => {
                     const parsed = splitStepsText(pasteStepsRaw);
-                    if (parsed.length > 0) setSteps((prev) => [...prev, ...parsed]);
+                    if (parsed.length > 0) {
+                      setSteps((prev) => {
+                        const existing = prev.filter((s) => s.trim().length > 0);
+                        return [...existing, ...parsed];
+                      });
+                    }
                     setPasteStepsRaw('');
                     setShowPasteSteps(false);
                   }}
-                  className="px-3.5 py-1.5 rounded-lg bg-[#12151D] text-white text-xs font-bold cursor-pointer"
+                  className="px-3 py-1 rounded-lg bg-[#12151D] text-white text-xs font-bold cursor-pointer"
                 >
                   Découper et ajouter
                 </button>
               </div>
             </div>
           )}
-        </div>
-      )}
 
-      {/* Tab 3: Notes & Info */}
-      {editorTab === 'notes' && (
-        <div className="space-y-4">
-          <label className="block space-y-1.5">
-            <span className="text-xs font-bold text-[#586070]">Notes personnelles</span>
-            <textarea
-              rows={5}
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder="Variantes, astuces de cuisson, ce que tu ajusterais la prochaine fois, conservation…"
-              className="w-full p-3.5 rounded-2xl bg-white border border-black/[0.08] text-xs leading-relaxed outline-none focus:border-[#FF5A26]"
-            />
-          </label>
+          <ol className="space-y-2">
+            {steps.map((step, idx) => (
+              <li
+                key={idx}
+                className="group p-2.5 rounded-2xl bg-white border border-black/[0.07] flex items-start gap-2.5 focus-within:border-[#FF5A26]/40 transition-colors"
+              >
+                <span className="w-6 h-6 rounded-full bg-[#FFF0EA] text-[#FF5A26] font-display font-bold text-[11.5px] flex items-center justify-center shrink-0 mt-1 tabular">
+                  {idx + 1}
+                </span>
+                <textarea
+                  ref={(el) => {
+                    stepRefs.current[idx] = el;
+                  }}
+                  rows={Math.max(2, Math.min(6, Math.ceil((step.length || 1) / 48)))}
+                  value={step}
+                  onChange={(e) =>
+                    setSteps((prev) => prev.map((s, i) => (i === idx ? e.target.value : s)))
+                  }
+                  onKeyDown={(e) => {
+                    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                      e.preventDefault();
+                      insertStepAfter(idx);
+                    }
+                  }}
+                  placeholder={idx === 0 ? 'Décris la première étape…' : `Étape ${idx + 1}…`}
+                  className="flex-1 px-2 py-1 rounded-xl bg-transparent focus:bg-[#F8F9FB] text-[13px] leading-relaxed text-[#12151D] placeholder:text-[#A0A7B4] outline-none resize-none transition-all"
+                />
+                <div className="flex flex-col gap-0.5 shrink-0 opacity-35 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
+                  <button
+                    type="button"
+                    disabled={idx === 0}
+                    onClick={() => moveStep(idx, -1)}
+                    className="w-5 h-5 rounded hover:bg-[#F2F4F8] disabled:opacity-25 flex items-center justify-center text-[#767F90] cursor-pointer"
+                    aria-label="Monter l'étape"
+                  >
+                    <ArrowUp size={11} />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={idx === steps.length - 1}
+                    onClick={() => moveStep(idx, 1)}
+                    className="w-5 h-5 rounded hover:bg-[#F2F4F8] disabled:opacity-25 flex items-center justify-center text-[#767F90] cursor-pointer"
+                    aria-label="Descendre l'étape"
+                  >
+                    <ArrowDown size={11} />
+                  </button>
+                  {steps.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => setSteps((prev) => prev.filter((_, i) => i !== idx))}
+                      className="w-5 h-5 rounded hover:bg-[#FDECEF] text-[#98A0AE] hover:text-[#D9304F] flex items-center justify-center cursor-pointer"
+                      aria-label="Supprimer l'étape"
+                    >
+                      <Trash2 size={11} />
+                    </button>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ol>
 
-          <label className="block space-y-1.5">
-            <span className="text-xs font-bold text-[#586070]">Source ou lien d’origine (optionnel)</span>
-            <input
-              type="text"
-              value={source}
-              onChange={(e) => setSource(e.target.value)}
-              placeholder="https://youtube.com/… ou nom du livre / blog"
-              className="w-full px-3.5 py-2.5 rounded-2xl bg-white border border-black/[0.08] text-xs outline-none focus:border-[#FF5A26]"
-            />
-          </label>
+          <div className="flex items-center justify-between pt-0.5">
+            <button
+              type="button"
+              onClick={() => insertStepAfter(steps.length - 1)}
+              className="btn-secondary px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+            >
+              <Plus size={13} className="text-[#FF5A26]" />
+              Ajouter une étape
+            </button>
+            <span className="text-[10.5px] text-[#98A0AE]">⌘↵ étape suivante</span>
+          </div>
+        </section>
+      </div>
 
-          <label className="block space-y-1.5">
-            <span className="text-xs font-bold text-[#586070]">Tags (séparés par des virgules)</span>
-            <input
-              type="text"
-              value={tagsText}
-              onChange={(e) => setTagsText(e.target.value)}
-              placeholder="rapide, végé, batch, réconfort"
-              className="w-full px-3.5 py-2.5 rounded-2xl bg-white border border-black/[0.08] text-xs outline-none focus:border-[#FF5A26]"
-            />
-          </label>
-        </div>
-      )}
+      {/* Collapsible Notes, source & tags */}
+      <div className="pt-2 border-t border-black/[0.06] space-y-3">
+        <button
+          type="button"
+          onClick={() => setShowNotes((v) => !v)}
+          className="flex items-center gap-1.5 text-xs font-bold text-[#646C7D] hover:text-[#12151D] transition-colors cursor-pointer"
+        >
+          <ChevronDown
+            size={14}
+            className={`transition-transform ${showNotes ? 'rotate-180' : ''}`}
+          />
+          Notes, source &amp; tags
+        </button>
+
+        {showNotes && (
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-3 animate-pop-up">
+            <label className="md:col-span-7 block space-y-1">
+              <span className="text-[11px] font-bold text-[#767F90]">Notes personnelles</span>
+              <textarea
+                rows={3}
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                placeholder="Variantes, astuces de cuisson, conservation…"
+                className="w-full p-3 rounded-2xl bg-white border border-black/[0.08] text-xs leading-relaxed outline-none focus:border-[#FF5A26]"
+              />
+            </label>
+
+            <div className="md:col-span-5 space-y-2.5">
+              <label className="block space-y-1">
+                <span className="text-[11px] font-bold text-[#767F90]">Source (optionnel)</span>
+                <input
+                  type="text"
+                  value={source}
+                  onChange={(e) => setSource(e.target.value)}
+                  placeholder="https://… ou livre / blog"
+                  className="w-full px-3 py-2 rounded-xl bg-white border border-black/[0.08] text-xs outline-none focus:border-[#FF5A26]"
+                />
+              </label>
+
+              <label className="block space-y-1">
+                <span className="text-[11px] font-bold text-[#767F90]">Tags (virgules)</span>
+                <input
+                  type="text"
+                  value={tagsText}
+                  onChange={(e) => setTagsText(e.target.value)}
+                  placeholder="rapide, végé, batch"
+                  className="w-full px-3 py-2 rounded-xl bg-white border border-black/[0.08] text-xs outline-none focus:border-[#FF5A26]"
+                />
+              </label>
+            </div>
+          </div>
+        )}
+      </div>
     </Modal>
   );
 }
@@ -1739,7 +1865,7 @@ function CookModeModal({ recipe, onClose }: { recipe: Recipe; onClose: () => voi
       <div className="flex-1 overflow-y-auto max-w-5xl w-full mx-auto px-8 py-8 grid grid-cols-1 md:grid-cols-12 gap-8">
         <div className="md:col-span-4 space-y-3">
           <h3 className="font-display text-lg font-bold text-[#12151D]">Ingrédients</h3>
-          <div className="tactile-card p-4 space-y-2">
+          <div className="tactile-card p-3 space-y-1.5">
             {recipe.ingredients.map((ing, i) => {
               const food = foodMap.get(ing.foodId);
               const done = checkedIng.includes(i);
@@ -1748,12 +1874,17 @@ function CookModeModal({ recipe, onClose }: { recipe: Recipe; onClose: () => voi
                   key={i}
                   type="button"
                   onClick={() => toggle(checkedIng, setCheckedIng, i)}
-                  className={`w-full p-2.5 rounded-xl flex items-center justify-between text-left transition-all cursor-pointer ${
+                  className={`w-full p-2 rounded-xl flex items-center justify-between gap-2 text-left transition-all cursor-pointer ${
                     done ? 'bg-[#E7F9F0] text-[#0E7A48] line-through opacity-75' : 'hover:bg-[#F5F6F9]'
                   }`}
                 >
-                  <span className="text-sm font-semibold">{food?.name ?? ing.foodId}</span>
-                  <span className="text-xs font-bold tabular">{formatQuantity(food, ing.amount, ing.unit)}</span>
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <FoodChipVisual category={food?.category ?? 'épicerie'} foodId={ing.foodId} size={28} />
+                    <span className="text-sm font-semibold truncate">{food?.name ?? ing.foodId}</span>
+                  </span>
+                  <span className="text-xs font-bold tabular shrink-0">
+                    {formatQuantity(food, ing.amount, ing.unit)}
+                  </span>
                 </button>
               );
             })}
@@ -1761,7 +1892,7 @@ function CookModeModal({ recipe, onClose }: { recipe: Recipe; onClose: () => voi
         </div>
 
         <div className="md:col-span-8 space-y-4">
-          <h3 className="font-display text-lg font-bold text-[#12151D]">Étapes</h3>
+          <h3 className="font-display text-lg font-bold text-[#12151D]">Préparation</h3>
           {recipe.steps.map((step, i) => {
             const done = doneSteps.includes(i);
             return (

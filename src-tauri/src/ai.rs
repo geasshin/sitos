@@ -16,10 +16,16 @@ use std::time::Duration;
 use tauri::{AppHandle, Manager};
 
 const DEFAULT_MODEL: &str = "gemini-2.5-flash";
-const ALLOWED_MODELS: [&str; 3] = [
-    "gemini-2.5-flash",
-    "gemini-2.5-flash-lite",
-    "gemini-2.5-pro",
+const EXCLUDED_MODEL_PARTS: [&str; 9] = [
+    "embedding",
+    "imagen",
+    "veo",
+    "tts",
+    "aqa",
+    "robotics",
+    "computer-use",
+    "audio-dialog",
+    "live",
 ];
 const MAX_FETCH_BYTES: usize = 2 * 1024 * 1024;
 const MAX_HTML_TEXT_CHARS: usize = 24_000;
@@ -90,10 +96,20 @@ fn mask_key(key: &str) -> String {
     format!("{prefix}••••{suffix}")
 }
 
+fn is_valid_gemini_model_id(id: &str) -> bool {
+    let len = id.len();
+    (8..=64).contains(&len)
+        && id.starts_with("gemini-")
+        && !id.contains("..")
+        && id.bytes().all(|b| {
+            b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'.' | b'-' | b'_')
+        })
+}
+
 fn sanitize_model(model: Option<&str>) -> String {
     if let Some(m) = model {
         let trimmed = m.trim();
-        if ALLOWED_MODELS.contains(&trimmed) {
+        if is_valid_gemini_model_id(trimmed) {
             return trimmed.to_string();
         }
     }
@@ -164,6 +180,75 @@ pub fn clear_ai_key(app: AppHandle) -> Result<AiConfigStatus, String> {
     secrets.gemini_api_key = None;
     write_secrets(&path, &secrets)?;
     get_ai_config(app)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiModelOption {
+    pub id: String,
+    pub display_name: String,
+    pub description: Option<String>,
+}
+
+#[tauri::command]
+pub async fn list_ai_models(app: AppHandle) -> Result<Vec<AiModelOption>, String> {
+    let (key, _) = require_key(&app)?;
+    let client = http_client(15)?;
+    let res = client
+        .get("https://generativelanguage.googleapis.com/v1beta/models?pageSize=100")
+        .header("x-goog-api-key", &key)
+        .send()
+        .await
+        .map_err(|e| format!("Erreur réseau vers Gemini : {e}"))?;
+
+    let status = res.status();
+    let body = res.text().await.unwrap_or_default();
+    if !status.is_success() {
+        return Err(friendly_gemini_error(status.as_u16(), &body));
+    }
+
+    let payload: Value =
+        serde_json::from_str(&body).map_err(|_| "Réponse Gemini illisible.".to_string())?;
+    let mut out = Vec::new();
+    if let Some(models) = payload.get("models").and_then(|m| m.as_array()) {
+        for item in models {
+            let Some(raw_name) = item.get("name").and_then(|n| n.as_str()) else {
+                continue;
+            };
+            let id = raw_name.strip_prefix("models/").unwrap_or(raw_name).trim();
+            if !is_valid_gemini_model_id(id) {
+                continue;
+            }
+            if EXCLUDED_MODEL_PARTS.iter().any(|part| id.contains(part)) {
+                continue;
+            }
+            let supports_generate = item
+                .get("supportedGenerationMethods")
+                .and_then(|m| m.as_array())
+                .map(|arr| arr.iter().any(|v| v.as_str() == Some("generateContent")))
+                .unwrap_or(false);
+            if !supports_generate {
+                continue;
+            }
+            let display_name = item
+                .get("displayName")
+                .and_then(|d| d.as_str())
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| id.to_string());
+            let description = item
+                .get("description")
+                .and_then(|d| d.as_str())
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty());
+            out.push(AiModelOption {
+                id: id.to_string(),
+                display_name,
+                description,
+            });
+        }
+    }
+    Ok(out)
 }
 
 #[derive(Serialize)]
@@ -867,6 +952,18 @@ mod tests {
         assert!(validate_public_url("http://192.168.1.10/").is_err());
         assert!(validate_public_url("file:///etc/passwd").is_err());
         assert!(validate_public_url("https://www.marmiton.org/recettes/test").is_ok());
+    }
+
+    #[test]
+    fn validates_gemini_model_ids() {
+        assert!(is_valid_gemini_model_id("gemini-2.5-flash"));
+        assert!(is_valid_gemini_model_id("gemini-3-flash-preview"));
+        assert!(is_valid_gemini_model_id("gemini-3.1-pro-preview"));
+        assert!(is_valid_gemini_model_id("gemini-3.8-flash"));
+        assert!(!is_valid_gemini_model_id("gpt-4o"));
+        assert!(!is_valid_gemini_model_id("gemini-../evil"));
+        assert!(!is_valid_gemini_model_id("gemini-2.5 flash"));
+        assert!(!is_valid_gemini_model_id("gemini-"));
     }
 
     #[test]

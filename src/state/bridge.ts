@@ -14,6 +14,12 @@ export interface AiTestResult {
   model: string;
 }
 
+export interface AiModelOption {
+  id: string;
+  displayName: string;
+  description?: string | null;
+}
+
 export interface RawImportedIngredient {
   name: string;
   amount?: number | null;
@@ -108,6 +114,12 @@ export async function saveAiConfig(payload: { apiKey?: string; model?: string })
 export async function clearAiKey(): Promise<AiConfigStatus> {
   if (isNative) return invoke<AiConfigStatus>('clear_ai_key');
   return fetchJson<AiConfigStatus>('/api/ai/key', { method: 'DELETE' });
+}
+
+export async function listAiModels(): Promise<AiModelOption[]> {
+  if (isNative) return invoke<AiModelOption[]>('list_ai_models');
+  if (!hasLocalBridge) return [];
+  return fetchJson<AiModelOption[]>('/api/ai/models');
 }
 
 export async function testAiConnection(): Promise<AiTestResult> {

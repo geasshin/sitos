@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Check, Globe, Loader2, Plus, Search } from 'lucide-react';
+import { Check, Globe, Loader2, Plus, Search, X } from 'lucide-react';
 import { useSitos } from '../state/store';
 import { searchOpenFoodFacts, type OffProduct } from '../state/bridge';
 import { searchFoods } from '../domain/foodSearch';
@@ -58,11 +58,17 @@ export function FoodSearch({
   ctaLabel = 'Ajouter',
   placeholder = 'Chercher parmi 3 250+ aliments (ex. saumon, tofu, skyr, ail…)',
   autoFocus = false,
+  quickAdd = false,
+  addedFoodIds,
 }: {
   onSelect: (line: QuantityLine, food: Food) => void;
   ctaLabel?: string;
   placeholder?: string;
   autoFocus?: boolean;
+  /** En mode quickAdd, un clic sur la ligne ou le bouton + ajoute immédiatement l'aliment sans étape intermédiaire. */
+  quickAdd?: boolean;
+  /** Identifiants d'aliments déjà présents (affiche un discret repère visuel en mode quickAdd). */
+  addedFoodIds?: Set<string>;
 }) {
   const { foods, foodMap, stockMap, mutate } = useSitos();
   const [query, setQuery] = useState('');
@@ -94,8 +100,12 @@ export function FoodSearch({
   );
 
   const pickFood = (food: Food) => {
-    setPicked(food);
     const def = defaultQuantityFor(food);
+    if (quickAdd) {
+      onSelect({ foodId: food.id, amount: def.amount, unit: def.unit }, food);
+      return;
+    }
+    setPicked(food);
     setAmount(String(def.amount));
     setUnit(def.unit);
   };
@@ -285,8 +295,23 @@ export function FoodSearch({
             if (offError) setOffError(null);
           }}
           placeholder={placeholder}
-          className="w-full pl-9 pr-3 py-2.5 rounded-2xl bg-white border border-black/[0.09] text-[13.5px] placeholder:text-[#98A0AE] shadow-[0_1px_2px_rgba(15,23,42,0.03)] outline-none focus:border-[#FF5C28] focus:ring-2 focus:ring-[#FF5C28]/15 transition-all"
+          className={`w-full pl-9 ${query ? 'pr-8' : 'pr-3'} py-2.5 rounded-2xl bg-white border border-black/[0.09] text-[13.5px] placeholder:text-[#98A0AE] shadow-[0_1px_2px_rgba(15,23,42,0.03)] outline-none focus:border-[#FF5C28] focus:ring-2 focus:ring-[#FF5C28]/15 transition-all`}
         />
+        {query && (
+          <button
+            type="button"
+            onClick={() => {
+              setQuery('');
+              setPicked(null);
+              setOffResults(null);
+              setOffError(null);
+            }}
+            aria-label="Effacer la recherche"
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-black/[0.06] hover:bg-black/[0.12] text-[#646C7D] flex items-center justify-center cursor-pointer"
+          >
+            <X size={11} strokeWidth={2.5} />
+          </button>
+        )}
       </div>
 
       {/* Category pills */}
@@ -406,23 +431,36 @@ export function FoodSearch({
         <div className="rounded-2xl bg-white border border-black/[0.07] overflow-hidden max-h-[280px] overflow-y-auto divide-y divide-black/[0.045]">
           {results.map((food) => {
             const st = stockMap.get(food.id);
+            const alreadyAdded = Boolean(quickAdd && addedFoodIds?.has(food.id));
             return (
               <button
                 key={food.id}
                 type="button"
                 onClick={() => pickFood(food)}
-                className="w-full px-3.5 py-2.5 flex items-center justify-between gap-3 hover:bg-[#F7F8FB] transition-colors text-left cursor-pointer"
+                className="w-full px-3.5 py-2 flex items-center justify-between gap-2.5 hover:bg-[#F7F8FB] transition-colors text-left cursor-pointer group"
               >
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <FoodChipVisual category={food.category} foodId={food.id} size={34} />
+                  <FoodChipVisual category={food.category} foodId={food.id} size={32} />
                   <div className="min-w-0">
                     <div className="text-[13px] font-semibold text-[#14171F] truncate">{food.name}</div>
-                    <div className="text-[11px] text-[#8F96A4] tabular">
-                      {Math.round(food.per100.kcal)} kcal · {formatNumber(food.per100.protein, 1)} g prot. / 100 g
+                    <div className="text-[10.5px] text-[#8F96A4] tabular">
+                      {Math.round(food.per100.kcal)} kcal · {formatNumber(food.per100.protein, 1)} g prot.
+                      {st ? ` · en stock (${formatGramsSmart(food, st.grams)})` : ''}
                     </div>
                   </div>
                 </div>
-                {st ? (
+                {quickAdd ? (
+                  <span
+                    className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 transition-all ${
+                      alreadyAdded
+                        ? 'bg-[#E7F9F0] text-[#0E7A48] group-hover:bg-[#FF5A26] group-hover:text-white'
+                        : 'bg-[#FFF0EA] text-[#FF5A26] group-hover:bg-[#FF5A26] group-hover:text-white'
+                    }`}
+                    aria-hidden="true"
+                  >
+                    {alreadyAdded ? <Check size={13} strokeWidth={2.8} /> : <Plus size={14} strokeWidth={2.6} />}
+                  </span>
+                ) : st ? (
                   <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[#E7F9F0] text-[#0E7A48] shrink-0 tabular">
                     En stock · {formatGramsSmart(food, st.grams)}
                   </span>

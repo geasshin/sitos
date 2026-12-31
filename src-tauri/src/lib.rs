@@ -30,6 +30,7 @@ pub fn run() {
             ai::get_ai_config,
             ai::save_ai_config,
             ai::clear_ai_key,
+            ai::list_ai_models,
             ai::test_ai_connection,
             ai::gemini_extract_recipe,
             ai::gemini_parse_receipt,

@@ -12,7 +12,26 @@ import type { Plugin } from 'vite';
 const FILES = ['foods', 'stock', 'recipes', 'plan', 'journal', 'shopping', 'settings'] as const;
 const KEEP_BACKUPS = 60;
 const DEFAULT_MODEL = 'gemini-2.5-flash';
-const ALLOWED_MODELS = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.5-pro'] as const;
+const EXCLUDED_MODEL_PARTS = [
+  'embedding',
+  'imagen',
+  'veo',
+  'tts',
+  'aqa',
+  'robotics',
+  'computer-use',
+  'audio-dialog',
+  'live',
+];
+
+function isValidGeminiModelId(id: string): boolean {
+  return (
+    id.length >= 8 &&
+    id.length <= 64 &&
+    /^gemini-[a-z0-9][a-z0-9._-]*$/.test(id) &&
+    !id.includes('..')
+  );
+}
 
 interface AiSecrets {
   geminiApiKey?: string;
@@ -25,7 +44,8 @@ function maskKey(key: string): string {
 }
 
 function sanitizeModel(model?: string): string {
-  if (model && (ALLOWED_MODELS as readonly string[]).includes(model.trim())) return model.trim();
+  const trimmed = model?.trim();
+  if (trimmed && isValidGeminiModelId(trimmed)) return trimmed;
   return DEFAULT_MODEL;
 }
 
@@ -276,6 +296,38 @@ export function dataPlugin(dataDir: string): Plugin {
             delete cur.geminiApiKey;
             await writeSecrets(cur);
             return sendJson(res, 200, await configStatus());
+          }
+          if (req.method === 'GET' && route === 'models') {
+            const cur = await readSecrets();
+            const key = cur.geminiApiKey?.trim();
+            if (!key) return sendJson(res, 400, { error: 'Aucune clé API Gemini configurée.' });
+            const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=100', {
+              headers: { 'x-goog-api-key': key },
+            });
+            if (!r.ok) return sendJson(res, 400, { error: 'Impossible de lister les modèles Gemini.' });
+            const payload = (await r.json()) as {
+              models?: {
+                name?: string;
+                displayName?: string;
+                description?: string;
+                supportedGenerationMethods?: string[];
+              }[];
+            };
+            const out = (payload.models ?? [])
+              .map((m) => {
+                const rawName = String(m.name ?? '');
+                const id = rawName.startsWith('models/') ? rawName.slice(7).trim() : rawName.trim();
+                if (!isValidGeminiModelId(id)) return null;
+                if (EXCLUDED_MODEL_PARTS.some((part) => id.includes(part))) return null;
+                if (!(m.supportedGenerationMethods ?? []).includes('generateContent')) return null;
+                return {
+                  id,
+                  displayName: m.displayName?.trim() || id,
+                  description: m.description?.trim() || null,
+                };
+              })
+              .filter(Boolean);
+            return sendJson(res, 200, out);
           }
           if (req.method === 'POST' && route === 'test') {
             const cur = await readSecrets();
