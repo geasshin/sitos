@@ -1,6 +1,6 @@
 [package]
 name = "sitos"
-version = "1.0.0"
+version = "2.0.0"
 description = "Stock, menus et recettes : la cuisine d'un mois, en local."
 license = "MIT"
 edition = "2021"

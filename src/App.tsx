@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { AlertCircle, RotateCcw, X } from 'lucide-react';
+import { AlertCircle, Download, RotateCcw, X } from 'lucide-react';
 import { StoreProvider, useSitos } from './data/store';
+import { useAppUpdater } from './data/updater';
 import { CommandPalette } from './components/CommandPalette';
 import { Sidebar } from './components/Sidebar';
 import { BalanceView } from './views/BalanceView';
@@ -15,6 +16,8 @@ function AppShell() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [quickAddSide, setQuickAddSide] = useState(false);
   const [externalRecipeId, setExternalRecipeId] = useState<string | null>(null);
+  const [updateDismissed, setUpdateDismissed] = useState(false);
+  const updater = useAppUpdater(true);
 
   // Global ⌘K shortcut
   useEffect(() => {
@@ -91,6 +94,48 @@ function AppShell() {
           setTab('recipes');
         }}
       />
+
+      {/* Native macOS Update Available Card */}
+      {updater.phase === 'available' && updater.available && !updateDismissed && tab !== 'settings' && (
+        <div
+          role="status"
+          className="fixed bottom-5 right-6 z-40 w-[320px] p-4 rounded-2xl bg-white border border-black/[0.09] shadow-[0_18px_40px_-10px_rgba(15,23,42,0.22)] space-y-2.5 animate-pop-up"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <div className="text-xs font-bold text-[#1FB36D]">Mise à jour disponible</div>
+              <div className="font-display text-sm font-bold text-[#12151D]">
+                Sitos {updater.available.version}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setUpdateDismissed(true)}
+              aria-label="Fermer"
+              className="text-[#8E96A6] hover:text-[#12151D] cursor-pointer"
+            >
+              <X size={14} />
+            </button>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void updater.install()}
+              className="btn-primary flex-1 py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 tactile-btn cursor-pointer"
+            >
+              <Download size={13} />
+              Installer et redémarrer
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('settings')}
+              className="btn-secondary px-3 py-2 rounded-xl text-xs font-bold text-[#586070] cursor-pointer"
+            >
+              Détails
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Global Undo Toast */}
       {toast && (

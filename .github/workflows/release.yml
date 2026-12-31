@@ -17,6 +17,9 @@ on:
         type: choice
         options: [release, build]
         default: release
+  push:
+    tags:
+      - "publish-*"
 
 concurrency:
   group: sitos-release

@@ -1,8 +1,10 @@
 import { useRef, useState } from 'react';
 import {
+  CheckCircle2,
   Database,
   Download,
   FolderOpen,
+  RefreshCw,
   RotateCcw,
   Sliders,
   Trash2,
@@ -10,6 +12,7 @@ import {
 } from 'lucide-react';
 import { isNative, openDataFolder } from '../data/storage';
 import { useSitos } from '../data/store';
+import { useAppUpdater } from '../data/updater';
 import type { AppData } from '../domain/types';
 import { GoalsWizardDrawer } from './BalanceView';
 
@@ -18,6 +21,7 @@ export function SettingsView() {
   const [goalsOpen, setGoalsOpen] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const updater = useAppUpdater(false);
 
   const exportJson = () => {
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
@@ -305,6 +309,58 @@ export function SettingsView() {
             </div>
           )}
         </div>
+      </section>
+
+      {/* 4. Application & mises à jour */}
+      <section className="tactile-card p-6 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="font-display text-lg font-bold text-[#12151D]">Application &amp; mises à jour</h2>
+            <p className="text-xs text-[#767F90] mt-0.5 tabular">
+              Version installée : <strong className="text-[#12151D]">Sitos {updater.currentVersion}</strong>
+              {updater.phase === 'up-to-date' && (
+                <span className="ml-2 inline-flex items-center gap-1 text-[#179D5D] font-bold">
+                  <CheckCircle2 size={12} /> À jour
+                </span>
+              )}
+              {updater.phase === 'available' && updater.available && (
+                <span className="ml-2 text-[#FF5A26] font-bold">
+                  · Version {updater.available.version} disponible
+                </span>
+              )}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {updater.phase === 'available' && updater.available ? (
+              <button
+                type="button"
+                onClick={() => void updater.install()}
+                className="btn-primary px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 tactile-btn cursor-pointer"
+              >
+                <Download size={13} />
+                Installer {updater.available.version}
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={updater.phase === 'checking' || updater.phase === 'installing'}
+                onClick={() => void updater.check(false)}
+                className="btn-secondary px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 disabled:opacity-50 tactile-btn cursor-pointer"
+              >
+                <RefreshCw size={13} className={updater.phase === 'checking' ? 'animate-spin' : ''} />
+                {updater.phase === 'checking'
+                  ? 'Vérification…'
+                  : updater.phase === 'installing'
+                    ? 'Installation…'
+                    : 'Vérifier les mises à jour'}
+              </button>
+            )}
+          </div>
+        </div>
+        {updater.errorMessage && (
+          <p className="text-xs font-semibold text-[#C8294A]">{updater.errorMessage}</p>
+        )}
       </section>
 
       <GoalsWizardDrawer open={goalsOpen} onClose={() => setGoalsOpen(false)} />
