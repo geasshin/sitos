@@ -204,7 +204,79 @@ def main() -> None:
         offset += len(data)
     (OUT_DIR / 'icon.ico').write_bytes(header + directory + payload)
 
-    print('Toutes les icônes Bol Bauhaus sont régénérées (icns, PNG, ICO).')
+    # Icônes PWA (plein cadre corail-mandarine, sans marge transparente pour iOS)
+    pwa_dir = ROOT / 'public/icons'
+    pwa_dir.mkdir(parents=True, exist_ok=True)
+    for name, pixel in [('apple-touch-icon.png', 180), ('icon-192.png', 192), ('icon-512.png', 512)]:
+        compose_full_bleed(pixel, pwa_dir / name)
+        print(f'PWA {name} ({pixel}px) OK')
+
+    print('Toutes les icônes Bol Bauhaus sont régénérées (icns, PNG, ICO, PWA).')
+
+
+def compose_full_bleed(size: int, out: Path) -> None:
+    """Dessine le Bol Bauhaus sur fond plein cadre (#FF7040 → #E64419) pour iOS/PWA."""
+    script = TMP / f'compose-pwa-{size}.swift'
+    scale = size / 120.0
+
+    def pt(x: float, y: float) -> str:
+        return f'NSPoint(x: {x * scale:.3f}, y: {size - y * scale:.3f})'
+
+    stroke_w = max(1.0, 6.5 * scale)
+    script.write_text(f'''
+import AppKit
+
+let size = CGFloat({size})
+let image = NSImage(size: NSSize(width: size, height: size))
+image.lockFocus()
+NSGraphicsContext.current?.imageInterpolation = .high
+NSGraphicsContext.current?.shouldAntialias = true
+
+let bg = NSBezierPath(rect: NSRect(x: 0, y: 0, width: size, height: size))
+NSGradient(starting: {swift_color(TILE_TOP)}, ending: {swift_color(TILE_BOTTOM)})!.draw(in: bg, angle: -90)
+
+let steam1 = NSBezierPath()
+steam1.move(to: {pt(52, 24)})
+steam1.curve(to: {pt(52, 45)}, controlPoint1: {pt(46, 31)}, controlPoint2: {pt(58, 37)})
+steam1.lineWidth = {stroke_w:.3f}
+steam1.lineCapStyle = .round
+NSColor(srgbRed: 1.0, green: 0.9569, blue: 0.9176, alpha: 1.0).setStroke()
+steam1.stroke()
+
+let steam2 = NSBezierPath()
+steam2.move(to: {pt(70, 28)})
+steam2.curve(to: {pt(70, 46)}, controlPoint1: {pt(65, 34)}, controlPoint2: {pt(75, 39)})
+steam2.lineWidth = {stroke_w:.3f}
+steam2.lineCapStyle = .round
+NSColor(srgbRed: 1.0, green: 0.8784, blue: 0.4, alpha: 1.0).setStroke()
+steam2.stroke()
+
+let bowl = NSBezierPath()
+bowl.move(to: {pt(25, 54)})
+bowl.line(to: {pt(95, 54)})
+bowl.curve(to: {pt(98, 57)}, controlPoint1: {pt(96.66, 54)}, controlPoint2: {pt(98, 55.34)})
+bowl.curve(to: {pt(60, 94)}, controlPoint1: {pt(98, 77.99)}, controlPoint2: {pt(80.99, 94)})
+bowl.curve(to: {pt(22, 57)}, controlPoint1: {pt(39.01, 94)}, controlPoint2: {pt(22, 77.99)})
+bowl.curve(to: {pt(25, 54)}, controlPoint1: {pt(22, 55.34)}, controlPoint2: {pt(23.34, 54)})
+bowl.close()
+NSColor.white.setFill()
+bowl.fill()
+
+let foot = NSBezierPath(
+    roundedRect: NSRect(x: {44 * scale:.3f}, y: {size - 99 * scale:.3f}, width: {32 * scale:.3f}, height: {7 * scale:.3f}),
+    xRadius: {3.5 * scale:.3f},
+    yRadius: {3.5 * scale:.3f}
+)
+NSColor.white.withAlphaComponent(0.92).setFill()
+foot.fill()
+
+image.unlockFocus()
+let tiff = image.tiffRepresentation!
+let rep = NSBitmapImageRep(data: tiff)!
+let png = rep.representation(using: .png, properties: [:])!
+try! png.write(to: URL(fileURLWithPath: "{out}"))
+''')
+    run(['swift', str(script)])
 
 
 if __name__ == '__main__':

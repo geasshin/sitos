@@ -28,14 +28,18 @@ const personal = tracked.filter(
     file === '.sauvegardes' ||
     file.startsWith('.sauvegardes/') ||
     file.includes('/.sauvegardes/') ||
+    file === '.firebaserc' ||
+    file === '.firebase' ||
+    file.startsWith('.firebase/') ||
+    /(^|\/)\.env(\.local|\.[^/]+\.local)?$/.test(file) ||
     /(^|\/)sitos-(export|recettes)-\d{4}-\d{2}-\d{2}\.json$/.test(file),
 );
 
 if (personal.length > 0) {
-  console.error('Données personnelles suivies par Git :');
+  console.error('Données personnelles ou fichiers d’environnement suivis par Git :');
   for (const file of personal) console.error(`  ${file}`);
   console.error('');
-  console.error('Retire-les de l’index avec `git rm --cached <fichier>` et garde `data/` dans .gitignore.');
+  console.error('Retire-les de l’index avec `git rm --cached <fichier>` et garde-les dans .gitignore.');
   console.error('Si elles ont déjà été poussées, l’historique doit être nettoyé avant de publier.');
   process.exit(1);
 }

@@ -1,15 +1,20 @@
 import { useRef, useState } from 'react';
 import {
   CheckCircle2,
+  Cloud,
+  CloudUpload,
   Database,
   Download,
   FolderOpen,
+  LogOut,
   RefreshCw,
   RotateCcw,
   Sliders,
   Trash2,
   Upload,
 } from 'lucide-react';
+import { AuthForm } from '../components/AuthScreen';
+import { SyncBadge } from '../components/MobileNav';
 import { isNative, openDataFolder } from '../state/storage';
 import { useSitos } from '../state/store';
 import { useAppUpdater } from '../state/updater';
@@ -17,11 +22,44 @@ import type { AppData } from '../domain/types';
 import { GoalsWizardDrawer } from './BalanceView';
 
 export function SettingsView() {
-  const { data, today, foods, mutate, resetToEmpty, loadDemo, importFullJson } = useSitos();
+  const {
+    data,
+    today,
+    foods,
+    mutate,
+    resetToEmpty,
+    loadDemo,
+    importFullJson,
+    cloudConfigured,
+    user,
+    storageMode,
+    syncStatus,
+    hasLocalDataToMigrate,
+    pushLocalToCloud,
+    signOut,
+  } = useSitos();
   const [goalsOpen, setGoalsOpen] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [confirmMigrate, setConfirmMigrate] = useState(false);
+  const [migrating, setMigrating] = useState(false);
+  const [migrateError, setMigrateError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
   const updater = useAppUpdater(false);
+
+  const canMigrateLocal = isNative || import.meta.env.DEV;
+
+  const handleMigrate = async () => {
+    setMigrateError(null);
+    setMigrating(true);
+    try {
+      await pushLocalToCloud();
+      setConfirmMigrate(false);
+    } catch (err) {
+      setMigrateError(err instanceof Error ? err.message : 'Échec de l’envoi vers Firebase.');
+    } finally {
+      setMigrating(false);
+    }
+  };
 
   const exportJson = () => {
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
@@ -213,15 +251,121 @@ export function SettingsView() {
         </button>
       </section>
 
-      {/* 3. Données locales */}
+      {/* 3. Synchronisation cloud (Firebase) */}
+      <section className="tactile-card p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Cloud size={16} className="text-[#348CE8]" />
+            <h2 className="font-display text-lg font-bold text-[#14171F]">Synchronisation cloud (Firebase)</h2>
+          </div>
+          {storageMode === 'cloud' && <SyncBadge status={syncStatus} />}
+        </div>
+
+        {!cloudConfigured && (
+          <p className="text-xs text-[#7D8594]">
+            Firebase n’est pas configuré dans cette version. Sitos fonctionne en mode 100 % local sur cet appareil.
+          </p>
+        )}
+
+        {cloudConfigured && !user && (
+          <div className="space-y-4">
+            <p className="text-xs text-[#7D8594]">
+              Connecte-toi pour synchroniser automatiquement ton planning, ton frigo, tes courses et ton bilan entre ton Mac et ton iPhone (avec fonctionnement hors ligne).
+            </p>
+            <AuthForm compact />
+          </div>
+        )}
+
+        {cloudConfigured && user && (
+          <div className="space-y-4">
+            <div className="p-3.5 rounded-2xl bg-[#F5F7FA] border border-black/[0.05] flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="text-xs font-semibold text-[#7D8594]">Compte connecté</div>
+                <div className="text-sm font-bold text-[#14171F] truncate">
+                  {user.email ?? user.displayName ?? user.uid}
+                </div>
+                <div className="text-[11.5px] text-[#7D8594] mt-0.5">
+                  {syncStatus === 'synced' && 'Tout est à jour en temps réel.'}
+                  {syncStatus === 'syncing' && 'Synchronisation des modifications en cours…'}
+                  {syncStatus === 'offline' && 'Hors ligne — synchronisation automatique au retour du réseau.'}
+                  {syncStatus === 'error' && 'Problème de synchronisation. Tes modifications locales restent en attente.'}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => void signOut()}
+                className="px-3.5 py-2 rounded-xl bg-white border border-black/[0.08] hover:bg-[#FDECEF] hover:text-[#C82E4D] hover:border-[#F25444]/25 text-xs font-bold text-[#4C5364] flex items-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <LogOut size={13} />
+                Se déconnecter
+              </button>
+            </div>
+
+            {canMigrateLocal && (
+              <div className="pt-3 border-t border-black/[0.06] space-y-2">
+                {hasLocalDataToMigrate && (
+                  <p className="text-xs font-semibold text-[#9A6200] bg-[#FFF4DC] border border-[#F59E0B]/25 px-3 py-2 rounded-xl">
+                    Des données locales ont été détectées sur ce Mac alors que ton espace Firebase est vide.
+                  </p>
+                )}
+
+                {!confirmMigrate ? (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmMigrate(true)}
+                    className="px-3.5 py-2 rounded-xl bg-[#E6F2FE] hover:bg-[#D5E9FC] text-[#1C6EC2] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <CloudUpload size={14} />
+                    Envoyer mes données locales vers le cloud
+                  </button>
+                ) : (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-bold text-[#14171F]">
+                      Remplacer les données cloud par le contenu local ?
+                    </span>
+                    <button
+                      type="button"
+                      disabled={migrating}
+                      onClick={() => void handleMigrate()}
+                      className="px-3 py-1.5 rounded-xl bg-[#1C6EC2] text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
+                    >
+                      {migrating ? 'Envoi…' : 'Confirmer'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={migrating}
+                      onClick={() => setConfirmMigrate(false)}
+                      className="px-3 py-1.5 rounded-xl bg-[#F2F4F8] text-[#5A6170] text-xs font-bold cursor-pointer"
+                    >
+                      Annuler
+                    </button>
+                  </div>
+                )}
+
+                {migrateError && (
+                  <p className="text-xs font-semibold text-[#C82E4D]">{migrateError}</p>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+
+      {/* 4. Données & sauvegardes */}
       <section className="tactile-card p-6 space-y-4">
         <div className="flex items-center gap-2">
           <Database size={16} className="text-[#348CE8]" />
-          <h2 className="font-display text-lg font-bold text-[#14171F]">Données locales</h2>
+          <h2 className="font-display text-lg font-bold text-[#14171F]">
+            {storageMode === 'cloud' ? 'Données & sauvegardes' : 'Données locales'}
+          </h2>
         </div>
 
         <p className="text-xs text-[#7D8594]">
-          Tout reste stocké sur ton Mac (aucun compte, aucun cloud). Catalogue embarqué :{' '}
+          {storageMode === 'cloud'
+            ? 'Tes données sont synchronisées dans ton espace privé Firebase (avec cache hors ligne sur cet appareil).'
+            : 'Tout reste stocké sur ton Mac (aucun compte, aucun cloud).'}
+          {' '}Catalogue embarqué :{' '}
           <strong className="text-[#14171F]">{foods.length.toLocaleString('fr-FR')} aliments</strong> (table
           ANSES Ciqual 2020 + tes aliments personnels).
         </p>

@@ -2,6 +2,7 @@ import { Search, Settings } from 'lucide-react';
 import { useSitos, type NavTab } from '../state/store';
 import { macroCalorieShares } from '../domain/nutrition';
 import { formatNumber } from '../domain/units';
+import { SyncBadge } from './MobileNav';
 import {
   IconBalance,
   IconFridge,
@@ -24,7 +25,7 @@ const NAV_ITEMS: NavItem[] = [
 ];
 
 export function Sidebar({ onOpenSearch }: { onOpenSearch: () => void }) {
-  const { tab, setTab, todayBalance, data, rescue, shoppingList, resetToEmpty } = useSitos();
+  const { tab, setTab, todayBalance, data, rescue, shoppingList, resetToEmpty, storageMode, syncStatus } = useSitos();
 
   const kcal = Math.round(todayBalance.nutrition.total.kcal);
   const targetKcal = Math.max(1, data.settings.targets.kcal);
@@ -44,7 +45,7 @@ export function Sidebar({ onOpenSearch }: { onOpenSearch: () => void }) {
   const fridgeBadge = rescue.length > 0 ? rescue.length : openShopping > 0 ? openShopping : 0;
 
   return (
-    <aside className="mac-sidebar w-[238px] shrink-0 h-full flex flex-col justify-between select-none px-3.5 py-4">
+    <aside className="mac-sidebar hidden md:flex w-[238px] shrink-0 h-full flex-col justify-between select-none px-3.5 py-4">
       <div className="space-y-4">
         {/* Crisp 2D Editorial Brand */}
         <div className="flex items-center justify-between px-1.5 pt-0.5">
@@ -134,8 +135,13 @@ export function Sidebar({ onOpenSearch }: { onOpenSearch: () => void }) {
         </nav>
       </div>
 
-      {/* Bottom section: discreet Demo pill + Multi-Segment Calorie Ring */}
+      {/* Bottom section: discreet Cloud pill + Demo pill + Multi-Segment Calorie Ring */}
       <div className="space-y-3">
+        {storageMode === 'cloud' && (
+          <div className="flex justify-center">
+            <SyncBadge status={syncStatus} />
+          </div>
+        )}
         {data.settings.demoMode && (
           <div className="px-3 py-2 rounded-2xl bg-white/75 border border-black/[0.06] flex items-center justify-between gap-2">
             <span className="flex items-center gap-2 text-[11.5px] font-semibold text-[#586070]">

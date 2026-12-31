@@ -7,9 +7,28 @@ import { rankRecipesByFridge, type RecipeCompatibility } from '../domain/recipes
 import { computeShoppingList, type AutoShoppingItem } from '../domain/shopping';
 import { computeStock, rescueItems, type StockItem } from '../domain/stock';
 import type { AppData, Food, ISODate } from '../domain/types';
-import { loadAppData, saveAllCollections, saveCollection, type CollectionName } from './storage';
+import {
+  saveAllCloudCollections,
+  saveCloudCollection,
+  signOutCloud,
+  subscribeAuth,
+  subscribeCloudData,
+  type CloudUser,
+} from './cloud';
+import { isFirebaseConfigured } from './firebase';
+import {
+  appDataToCollections,
+  isNative,
+  loadLocalAppData,
+  loadLocalRaw,
+  saveAllLocalCollections,
+  saveLocalCollection,
+  type CollectionName,
+} from './storage';
 
 export type NavTab = 'planning' | 'recipes' | 'fridge' | 'balance' | 'settings';
+export type StorageMode = 'local' | 'cloud';
+export type SyncStatus = 'local' | 'synced' | 'syncing' | 'offline' | 'error';
 
 export interface ToastNotice {
   id: number;
@@ -28,6 +47,16 @@ interface StoreContextValue {
   /** Filtre rapide envoyé vers Recettes depuis Frigo (« Cuisiner avec ça »). */
   recipeIngredientFilter: string | null;
   setRecipeIngredientFilter: (foodId: string | null) => void;
+  /** Auth & synchronisation Firebase (optionnelle, 100 % local sinon). */
+  cloudConfigured: boolean;
+  authLoading: boolean;
+  user: CloudUser | null;
+  storageMode: StorageMode;
+  syncStatus: SyncStatus;
+  cloudIsEmpty: boolean;
+  hasLocalDataToMigrate: boolean;
+  pushLocalToCloud: () => Promise<void>;
+  signOut: () => Promise<void>;
   /** Données dérivées toujours synchronisées. */
   foods: Food[];
   foodMap: Map<string, Food>;
@@ -37,7 +66,7 @@ interface StoreContextValue {
   rankedRecipes: RecipeCompatibility[];
   todayBalance: DayBalance;
   shoppingList: AutoShoppingItem[];
-  /** Mutations atomiques avec undo + sauvegarde disque automatique. */
+  /** Mutations atomiques avec undo + sauvegarde disque/cloud automatique. */
   mutate: (
     collections: CollectionName[],
     updater: (prev: AppData) => AppData,
@@ -60,6 +89,8 @@ function readToday(): ISODate {
   return q && /^\d{4}-\d{2}-\d{2}$/.test(q) ? q : todayISO();
 }
 
+const canReadLocalDisk = isNative || import.meta.env.DEV;
+
 export function StoreProvider({ children }: { children: React.ReactNode }) {
   const today = useMemo(readToday, []);
   const [data, setData] = useState<AppData>(() => createDemoData(today));
@@ -69,11 +100,34 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [tab, setTab] = useState<NavTab>('planning');
   const [recipeIngredientFilter, setRecipeIngredientFilter] = useState<string | null>(null);
 
+  const [authLoading, setAuthLoading] = useState(isFirebaseConfigured);
+  const [user, setUser] = useState<CloudUser | null>(null);
+  const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine));
+  const [snapshotMeta, setSnapshotMeta] = useState<{ fromCache: boolean; hasPendingWrites: boolean }>({
+    fromCache: false,
+    hasPendingWrites: false,
+  });
+  const [cloudIsEmpty, setCloudIsEmpty] = useState(false);
+  const [hasLocalDataToMigrate, setHasLocalDataToMigrate] = useState(false);
+
   const [history, setHistory] = useState<AppData[]>([]);
   const [toast, setToast] = useState<ToastNotice | null>(null);
   const toastTimer = useRef<number | null>(null);
   const dataRef = useRef<AppData>(data);
   dataRef.current = data;
+  const userRef = useRef<CloudUser | null>(user);
+  userRef.current = user;
+
+  const storageMode: StorageMode = user ? 'cloud' : 'local';
+
+  const syncStatus: SyncStatus = useMemo(() => {
+    if (!user) return 'local';
+    if (saveError) return 'error';
+    if (!online) return 'offline';
+    if (snapshotMeta.hasPendingWrites) return 'syncing';
+    if (snapshotMeta.fromCache) return 'offline';
+    return 'synced';
+  }, [online, saveError, snapshotMeta.fromCache, snapshotMeta.hasPendingWrites, user]);
 
   const showToast = useCallback((message: string, canUndo = true) => {
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
@@ -86,9 +140,81 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setToast(null);
   }, []);
 
+  // Suivi de la connectivité réseau
   useEffect(() => {
+    const onOnline = () => setOnline(true);
+    const onOffline = () => setOnline(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
+
+  // Suivi de la session Firebase Auth
+  useEffect(() => {
+    if (!isFirebaseConfigured) {
+      setAuthLoading(false);
+      return;
+    }
+    const unsubscribe = subscribeAuth((nextUser) => {
+      setUser(nextUser);
+      setAuthLoading(false);
+    });
+    return unsubscribe;
+  }, []);
+
+  // Chargement des données (cloud temps réel si connecté, disque local sinon)
+  useEffect(() => {
+    if (authLoading) return;
+
     let active = true;
-    loadAppData(today)
+    setError(null);
+    setSaveError(null);
+
+    if (user) {
+      setLoading(true);
+      const unsubscribe = subscribeCloudData(
+        user.uid,
+        today,
+        (payload) => {
+          if (!active) return;
+          dataRef.current = payload.data;
+          setData(payload.data);
+          setCloudIsEmpty(payload.isEmpty);
+          setSnapshotMeta({
+            fromCache: payload.fromCache,
+            hasPendingWrites: payload.hasPendingWrites,
+          });
+          setLoading(false);
+        },
+        (err) => {
+          if (!active) return;
+          setError(err.message || 'Erreur de synchronisation Firebase');
+          setLoading(false);
+        },
+      );
+      return () => {
+        active = false;
+        unsubscribe();
+      };
+    }
+
+    setCloudIsEmpty(false);
+    setHasLocalDataToMigrate(false);
+    setSnapshotMeta({ fromCache: false, hasPendingWrites: false });
+
+    // Sur le web déployé (sans serveur local /api/data), on affiche l'écran de connexion
+    if (!canReadLocalDisk && isFirebaseConfigured) {
+      setLoading(false);
+      return () => {
+        active = false;
+      };
+    }
+
+    setLoading(true);
+    loadLocalAppData(today)
       .then((loaded) => {
         if (!active) return;
         dataRef.current = loaded;
@@ -103,20 +229,49 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return () => {
       active = false;
     };
-  }, [today]);
+  }, [authLoading, today, user]);
+
+  // Détecte en lecture seule si le disque local contient des données réelles à migrer vers un cloud vide
+  useEffect(() => {
+    if (!user || !cloudIsEmpty || !canReadLocalDisk) {
+      setHasLocalDataToMigrate(false);
+      return;
+    }
+    let active = true;
+    loadLocalRaw()
+      .then((raw) => {
+        if (!active) return;
+        const rawSettings = raw.settings as Partial<AppData['settings']> | undefined;
+        setHasLocalDataToMigrate(Boolean(rawSettings && rawSettings.schemaVersion === 2 && !rawSettings.demoMode));
+      })
+      .catch(() => {
+        if (active) setHasLocalDataToMigrate(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [cloudIsEmpty, user]);
 
   const persist = useCallback((collections: CollectionName[], next: AppData) => {
     setSaveError(null);
-    const map: Record<CollectionName, unknown> = {
-      foods: next.customFoods,
-      stock: next.stock,
-      recipes: next.recipes,
-      plan: next.plan,
-      journal: next.journal,
-      shopping: next.shopping,
-      settings: next.settings,
-    };
-    Promise.all(collections.map((c) => saveCollection(c, map[c]))).catch((err) => {
+    const map = appDataToCollections(next);
+    const currentUser = userRef.current;
+    const job = currentUser
+      ? Promise.all(collections.map((c) => saveCloudCollection(currentUser.uid, c, map[c])))
+      : Promise.all(collections.map((c) => saveLocalCollection(c, map[c])));
+
+    job.catch((err) => {
+      setSaveError(err instanceof Error ? err.message : 'Échec de la sauvegarde');
+    });
+  }, []);
+
+  const persistAll = useCallback((next: AppData) => {
+    setSaveError(null);
+    const currentUser = userRef.current;
+    const job = currentUser
+      ? saveAllCloudCollections(currentUser.uid, next)
+      : saveAllLocalCollections(next);
+    job.catch((err) => {
       setSaveError(err instanceof Error ? err.message : 'Échec de la sauvegarde');
     });
   }, []);
@@ -140,11 +295,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const previous = prevHistory[prevHistory.length - 1];
       dataRef.current = previous;
       setData(previous);
-      saveAllCollections(previous).catch(() => {});
+      persistAll(previous);
       showToast('Modification annulée', false);
       return prevHistory.slice(0, -1);
     });
-  }, [showToast]);
+  }, [persistAll, showToast]);
 
   // Raccourci global ⌘Z
   useEffect(() => {
@@ -174,9 +329,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setHistory((h) => [...h.slice(-29), prev]);
       return empty;
     });
-    saveAllCollections(empty).catch(() => {});
+    dataRef.current = empty;
+    persistAll(empty);
     showToast('Application remise à zéro', true);
-  }, [showToast]);
+  }, [persistAll, showToast]);
 
   const loadDemo = useCallback(() => {
     const demo = createDemoData(today);
@@ -184,9 +340,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setHistory((h) => [...h.slice(-29), prev]);
       return demo;
     });
-    saveAllCollections(demo).catch(() => {});
+    dataRef.current = demo;
+    persistAll(demo);
     showToast('Données de démonstration chargées', true);
-  }, [showToast, today]);
+  }, [persistAll, showToast, today]);
 
   const importFullJson = useCallback(
     (next: AppData) => {
@@ -194,11 +351,32 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setHistory((h) => [...h.slice(-29), prev]);
         return next;
       });
-      saveAllCollections(next).catch(() => {});
+      dataRef.current = next;
+      persistAll(next);
       showToast('Sauvegarde importée avec succès', true);
     },
-    [showToast],
+    [persistAll, showToast],
   );
+
+  const pushLocalToCloud = useCallback(async () => {
+    const currentUser = userRef.current;
+    if (!currentUser) throw new Error('Connecte-toi d’abord à Firebase.');
+    if (!canReadLocalDisk) throw new Error('Aucune donnée locale accessible depuis le navigateur.');
+    setSaveError(null);
+    const localData = await loadLocalAppData(today);
+    await saveAllCloudCollections(currentUser.uid, localData);
+    dataRef.current = localData;
+    setData(localData);
+    setHasLocalDataToMigrate(false);
+    setCloudIsEmpty(false);
+    showToast('Données locales envoyées sur Firebase', false);
+  }, [showToast, today]);
+
+  const signOut = useCallback(async () => {
+    await signOutCloud();
+    setHistory([]);
+    showToast('Déconnecté de Firebase', false);
+  }, [showToast]);
 
   // Données dérivées mémoïsées
   const { foods, foodMap } = useMemo(() => buildFoodCatalog(data.customFoods), [data.customFoods]);
@@ -225,6 +403,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setTab,
     recipeIngredientFilter,
     setRecipeIngredientFilter,
+    cloudConfigured: isFirebaseConfigured,
+    authLoading,
+    user,
+    storageMode,
+    syncStatus,
+    cloudIsEmpty,
+    hasLocalDataToMigrate,
+    pushLocalToCloud,
+    signOut,
     foods,
     foodMap,
     stock,

@@ -7,5 +7,12 @@ data/
 sitos-export-*.json
 sitos-recettes-*.json
 *.local
+.env
+.env.local
+.env.*.local
+.firebaserc
+.firebase/
+firebase-debug.log
+firestore-debug.log
 .DS_Store
 .playwright-cli/

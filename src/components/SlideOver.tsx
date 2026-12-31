@@ -45,7 +45,7 @@ export function SlideOver({
         aria-label={title}
         className={`relative w-full ${width} h-full bg-[#F8F9FB] shadow-[-16px_0_48px_-12px_rgba(15,23,42,0.2)] border-l border-black/[0.08] flex flex-col animate-slide-in`}
       >
-        <header className="px-6 py-4 bg-white/90 backdrop-blur-md border-b border-black/[0.06] flex items-start justify-between gap-3 shrink-0">
+        <header className="px-4 sm:px-6 pb-4 pt-[max(1rem,env(safe-area-inset-top))] bg-white/90 backdrop-blur-md border-b border-black/[0.06] flex items-start justify-between gap-3 shrink-0">
           <div className="min-w-0">
             <h2 className="font-display text-lg font-bold tracking-tight text-[#14171F] truncate">
               {title}
@@ -62,10 +62,10 @@ export function SlideOver({
           </button>
         </header>
 
-        <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5">{children}</div>
+        <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-5 space-y-5">{children}</div>
 
         {footer && (
-          <footer className="px-6 py-3.5 bg-white/95 backdrop-blur-md border-t border-black/[0.06] flex items-center justify-between gap-3 shrink-0">
+          <footer className="px-4 sm:px-6 pt-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] bg-white/95 backdrop-blur-md border-t border-black/[0.06] flex items-center justify-between gap-3 shrink-0">
             {footer}
           </footer>
         )}

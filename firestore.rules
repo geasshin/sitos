@@ -1,0 +1,369 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model — Sitos (schemaVersion: 2)
+// ===============================================================
+//
+// This security rules file assumes a strictly owner-scoped document layout
+// with no parent `/users/{userId}` document:
+//
+// IMPORTANT: The Sitos client NEVER creates a parent document at
+// `/users/{userId}`. Rules on `/users/{userId}/collections/{collectionName}`
+// MUST NOT require `exists(/databases/$(database)/documents/users/$(userId))`,
+// otherwise all legitimate reads and writes would fail.
+//
+// Path: /users/{userId}/collections/{collectionName}
+// Allowed `collectionName` document IDs (strictly 7):
+//   - foods, stock, recipes, plan, journal, shopping, settings
+//
+// Common Envelope (all 7 documents, exact keys required):
+//   - schemaVersion: int (required, must equal 2)
+//   - value: list | map (required, schema depends on collectionName below)
+//   - updatedAt: timestamp (required, must equal request.time via serverTimestamp())
+//                Note: offline writes queued with serverTimestamp() resolve to
+//                request.time when committed on the server.
+//   - updatedBy: string (required, client session ID, length 1..64)
+//
+// Payload `value` schemas by collectionName:
+//   - foods:    list of custom Food maps (max 1000 items)
+//   - recipes:  list of Recipe maps (max 1000 items)
+//   - stock:    map { purchases: list (<=2000), adjustments: list (<=2000) }
+//   - plan:     map { batches: list (<=1000), slots: list (<=2000) }
+//   - journal:  map { sides: list (<=2000), weights: list (<=2000) }
+//   - shopping: map { manualItems: list (<=500), recurring: list (<=500),
+//                     checkedAutoKeys: list (<=1000) }
+//   - settings: map {
+//       schemaVersion: int (== 2, required),
+//       mealsPerDay: int in [1, 2, 3] (required),
+//       defaultBatchPortions: int in [1, 2, 3, 4] (required),
+//       stockDeductionMode: string in ['auto', 'manual'] (required),
+//       shoppingHorizonDays: int in [7, 14, 30] (required),
+//       nutritionMode: string in ['essential', 'complete'] (required),
+//       stapleFoodIds: list of strings (<=300, required),
+//       targets: map { kcal, proteinG, carbsG, fatG, fiberG, plantG,
+//                      satFatMaxG, sugarsMaxG, saltMaxG } (required),
+//       demoMode: bool (required),
+//       profile: map { sex, age, heightCm, weightKg, activity, goal, diet,
+//                      updatedAt (YYYY-MM-DD) } (optional)
+//     }
+//
+// Queries performed by the app (`src/state/cloud.ts`):
+//   - `onSnapshot(collection(db, 'users', uid, 'collections'))` (no where/orderBy/limit)
+//     Because this list query has no documentId filter, `allow read` checks ONLY
+//     `isOwner(userId)` — restricting `collectionName` inside `allow read` would
+//     cause Firestore to reject the unbounded collection listener. Writes strictly
+//     enforce the 7 allowed `collectionName` document IDs.
+//   - `setDoc` / `writeBatch.set` on individual docs under
+//     `/users/{userId}/collections/{collectionName}`
+//
+// Note on CEL array inspection:
+//   Firestore Security Rules CEL does not support loops over arbitrary-length
+//   lists. All embedded lists enforce strict type and size bounds (complementing
+//   Firestore's 1 MiB document size limit), plus structural validation on index 0
+//   when non-empty. Complete per-element validation requires either splitting
+//   arrays into subcollections or server-side verification (Cloud Functions).
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the caller is authenticated with Firebase Auth
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the caller owns the user-scoped path
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Strictly restrict document IDs to the 7 Sitos collections
+    function isAllowedCollection(collectionName) {
+      return collectionName in [
+        'foods',
+        'stock',
+        'recipes',
+        'plan',
+        'journal',
+        'shopping',
+        'settings'
+      ];
+    }
+
+    // Validate that a map contains all required keys
+    function hasRequiredFields(mapData, fields) {
+      return mapData is map && mapData.keys().hasAll(fields);
+    }
+
+    // Validate that a map contains only allowed keys
+    function hasOnlyAllowedFields(mapData, fields) {
+      return mapData is map && mapData.keys().hasOnly(fields);
+    }
+
+    // Validate that a map contains exact keys (no missing, no extraneous)
+    function hasExactFields(mapData, fields) {
+      return hasRequiredFields(mapData, fields) && hasOnlyAllowedFields(mapData, fields);
+    }
+
+    // Validate string type and length bounds
+    function isValidString(value, minLen, maxLen) {
+      return value is string &&
+        value.size() >= minLen &&
+        value.size() <= maxLen;
+    }
+
+    // Validate ISO calendar date string format (YYYY-MM-DD).
+    // Note: regex validates format only, not calendar logic (e.g. Feb 31).
+    // The document envelope's `updatedAt` uses a native Firestore timestamp instead.
+    function isValidISODate(dateStr) {
+      return dateStr is string &&
+        dateStr.size() == 10 &&
+        dateStr.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    // Validate numeric type and inclusive range
+    function isNumberInRange(value, minVal, maxVal) {
+      return value is number && value >= minVal && value <= maxVal;
+    }
+
+    // Validate list type and maximum length
+    function isValidList(value, maxSize) {
+      return value is list && value.size() <= maxSize;
+    }
+
+    // Validate string list bounds + sample element at index 0 when non-empty
+    function isValidStringListSample(value, maxSize, maxItemLen) {
+      return isValidList(value, maxSize) &&
+        (value.size() == 0 || isValidString(value[0], 1, maxItemLen));
+    }
+
+    // Validate object list bounds + structural schema at index 0 when non-empty
+    function isValidMapListSample(value, maxSize, requiredKeys, allowedKeys) {
+      return isValidList(value, maxSize) &&
+        (value.size() == 0 ||
+          (value[0] is map &&
+            hasRequiredFields(value[0], requiredKeys) &&
+            hasOnlyAllowedFields(value[0], allowedKeys)));
+    }
+
+    // ===============================================================
+    // Domain Validators (used on both create and update)
+    // ===============================================================
+
+    function isValidFoodsPayload(value) {
+      return isValidMapListSample(
+        value,
+        1000,
+        ['id', 'name', 'category', 'unit', 'per100', 'storage', 'shelfLifeDays'],
+        ['id', 'name', 'category', 'unit', 'piece', 'gramsPerUnit', 'pack', 'per100', 'storage', 'shelfLifeDays', 'source', 'custom']
+      );
+    }
+
+    function isValidRecipesPayload(value) {
+      return isValidMapListSample(
+        value,
+        1000,
+        ['id', 'name', 'dishType', 'status', 'favorite', 'portions', 'fridgeDays', 'ingredients', 'steps', 'createdAt'],
+        ['id', 'name', 'dishType', 'status', 'favorite', 'prepMinutes', 'portions', 'fridgeDays', 'dishStyle', 'coverUrl', 'ingredients', 'steps', 'note', 'tags', 'source', 'externalId', 'createdAt']
+      );
+    }
+
+    function isValidStockPayload(value) {
+      return hasExactFields(value, ['purchases', 'adjustments']) &&
+        isValidMapListSample(
+          value.purchases,
+          2000,
+          ['id', 'foodId', 'amount', 'unit', 'receivedAt'],
+          ['id', 'foodId', 'amount', 'unit', 'receivedAt', 'expiresAt', 'zone', 'openedAt', 'note']
+        ) &&
+        isValidMapListSample(
+          value.adjustments,
+          2000,
+          ['id', 'date', 'foodId', 'deltaGrams', 'reason'],
+          ['id', 'date', 'foodId', 'deltaGrams', 'reason']
+        );
+    }
+
+    function isValidPlanPayload(value) {
+      return hasExactFields(value, ['batches', 'slots']) &&
+        isValidMapListSample(
+          value.batches,
+          1000,
+          ['id', 'title', 'cookedDate', 'totalPortions', 'ingredients', 'status'],
+          ['id', 'title', 'recipeId', 'dishStyle', 'coverUrl', 'cookedDate', 'totalPortions', 'ingredients', 'status', 'note']
+        ) &&
+        isValidMapListSample(
+          value.slots,
+          2000,
+          ['id', 'date', 'slotIndex', 'kind', 'eatenStatus'],
+          ['id', 'date', 'slotIndex', 'kind', 'batchId', 'isLeftover', 'eatenStatus', 'extraIngredients', 'note']
+        );
+    }
+
+    function isValidJournalPayload(value) {
+      return hasExactFields(value, ['sides', 'weights']) &&
+        isValidMapListSample(
+          value.sides,
+          2000,
+          ['id', 'date', 'foodId', 'amount', 'unit'],
+          ['id', 'date', 'foodId', 'amount', 'unit', 'label']
+        ) &&
+        isValidMapListSample(
+          value.weights,
+          2000,
+          ['id', 'date', 'kg'],
+          ['id', 'date', 'kg']
+        );
+    }
+
+    function isValidShoppingPayload(value) {
+      return hasExactFields(value, ['manualItems', 'recurring', 'checkedAutoKeys']) &&
+        isValidMapListSample(
+          value.manualItems,
+          500,
+          ['id', 'name', 'checked'],
+          ['id', 'foodId', 'name', 'amount', 'unit', 'checked']
+        ) &&
+        isValidMapListSample(
+          value.recurring,
+          500,
+          ['id', 'foodId', 'amount', 'unit'],
+          ['id', 'foodId', 'amount', 'unit']
+        ) &&
+        isValidStringListSample(value.checkedAutoKeys, 1000, 128);
+    }
+
+    function isValidTargets(targets) {
+      return hasExactFields(targets, [
+          'kcal',
+          'proteinG',
+          'carbsG',
+          'fatG',
+          'fiberG',
+          'plantG',
+          'satFatMaxG',
+          'sugarsMaxG',
+          'saltMaxG'
+        ]) &&
+        isNumberInRange(targets.kcal, 0, 10000) &&
+        isNumberInRange(targets.proteinG, 0, 1000) &&
+        isNumberInRange(targets.carbsG, 0, 2000) &&
+        isNumberInRange(targets.fatG, 0, 1000) &&
+        isNumberInRange(targets.fiberG, 0, 500) &&
+        isNumberInRange(targets.plantG, 0, 5000) &&
+        isNumberInRange(targets.satFatMaxG, 0, 500) &&
+        isNumberInRange(targets.sugarsMaxG, 0, 1000) &&
+        isNumberInRange(targets.saltMaxG, 0, 100);
+    }
+
+    function isValidProfile(profile) {
+      return hasExactFields(profile, [
+          'sex',
+          'age',
+          'heightCm',
+          'weightKg',
+          'activity',
+          'goal',
+          'diet',
+          'updatedAt'
+        ]) &&
+        profile.sex is string && profile.sex in ['homme', 'femme'] &&
+        isNumberInRange(profile.age, 1, 130) &&
+        isNumberInRange(profile.heightCm, 50, 260) &&
+        isNumberInRange(profile.weightKg, 20, 400) &&
+        profile.activity is string && profile.activity in ['faible', 'moderee', 'elevee'] &&
+        profile.goal is string && profile.goal in ['maintenir', 'doucement', 'perdre', 'prendre'] &&
+        profile.diet is string && profile.diet in ['omnivore', 'flexitarien', 'vegetarien'] &&
+        isValidISODate(profile.updatedAt);
+    }
+
+    function isValidSettingsPayload(value) {
+      return hasRequiredFields(value, [
+          'schemaVersion',
+          'mealsPerDay',
+          'defaultBatchPortions',
+          'stockDeductionMode',
+          'shoppingHorizonDays',
+          'nutritionMode',
+          'stapleFoodIds',
+          'targets',
+          'demoMode'
+        ]) &&
+        hasOnlyAllowedFields(value, [
+          'schemaVersion',
+          'mealsPerDay',
+          'defaultBatchPortions',
+          'stockDeductionMode',
+          'shoppingHorizonDays',
+          'nutritionMode',
+          'stapleFoodIds',
+          'profile',
+          'targets',
+          'demoMode'
+        ]) &&
+        value.schemaVersion is int && value.schemaVersion == 2 &&
+        value.mealsPerDay is int && value.mealsPerDay in [1, 2, 3] &&
+        value.defaultBatchPortions is int && value.defaultBatchPortions in [1, 2, 3, 4] &&
+        value.stockDeductionMode is string && value.stockDeductionMode in ['auto', 'manual'] &&
+        value.shoppingHorizonDays is int && value.shoppingHorizonDays in [7, 14, 30] &&
+        value.nutritionMode is string && value.nutritionMode in ['essential', 'complete'] &&
+        isValidStringListSample(value.stapleFoodIds, 300, 128) &&
+        isValidTargets(value.targets) &&
+        value.demoMode is bool &&
+        (!('profile' in value) || isValidProfile(value.profile));
+    }
+
+    function isValidPayload(collectionName, value) {
+      return (collectionName == 'foods' && isValidFoodsPayload(value)) ||
+        (collectionName == 'recipes' && isValidRecipesPayload(value)) ||
+        (collectionName == 'stock' && isValidStockPayload(value)) ||
+        (collectionName == 'plan' && isValidPlanPayload(value)) ||
+        (collectionName == 'journal' && isValidJournalPayload(value)) ||
+        (collectionName == 'shopping' && isValidShoppingPayload(value)) ||
+        (collectionName == 'settings' && isValidSettingsPayload(value));
+    }
+
+    // Validate the top-level envelope for all 7 documents
+    function isValidEnvelope(data, collectionName) {
+      return hasExactFields(data, ['schemaVersion', 'value', 'updatedAt', 'updatedBy']) &&
+        data.schemaVersion is int && data.schemaVersion == 2 &&
+        data.updatedAt is timestamp && data.updatedAt == request.time &&
+        isValidString(data.updatedBy, 1, 64) &&
+        isValidPayload(collectionName, data.value);
+    }
+
+    // ===============================================================
+    // Access Rules
+    // ===============================================================
+
+    // Strictly owner-only access to the 7 Sitos collection documents.
+    // No parent /users/{userId} document exists in this app, so parent
+    // existence is intentionally NOT checked here.
+    match /users/{userId}/collections/{collectionName} {
+      // Allows both single-doc gets and the unbounded collection listener
+      // `onSnapshot(collection(db, 'users', uid, 'collections'))`.
+      allow read: if isOwner(userId);
+
+      // Both create and update enforce the allow-list and full envelope + payload validator.
+      allow create: if isOwner(userId) &&
+        isAllowedCollection(collectionName) &&
+        isValidEnvelope(request.resource.data, collectionName);
+
+      allow update: if isOwner(userId) &&
+        isAllowedCollection(collectionName) &&
+        isValidEnvelope(request.resource.data, collectionName);
+
+      allow delete: if isOwner(userId) && isAllowedCollection(collectionName);
+    }
+
+    // Default deny everything else (no public reads or writes anywhere).
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
