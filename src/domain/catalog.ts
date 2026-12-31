@@ -23,7 +23,6 @@ interface RawStarterFood {
   storage: string;
   shelfLifeDays: number;
   source?: string;
-  dailyFruit?: boolean;
 }
 
 function normalizeUnit(u: string): Unit {
@@ -49,7 +48,6 @@ export const STARTER_FOODS: Food[] = (rawStarterFoods as RawStarterFood[]).map((
   storage: normalizeStorage(raw.storage),
   shelfLifeDays: raw.shelfLifeDays || 14,
   source: raw.source,
-  dailyFruit: raw.dailyFruit,
 }));
 
 export function buildFoodCatalog(customFoods: Food[]): { foods: Food[]; foodMap: Map<string, Food> } {

@@ -9,7 +9,7 @@ import {
   SlidersHorizontal,
   UtensilsCrossed,
 } from 'lucide-react';
-import { useSitos } from '../data/store';
+import { useSitos } from '../state/store';
 import { evaluateDayBalance } from '../domain/balance';
 import {
   addDays,
@@ -185,7 +185,7 @@ export function PlanningView({
         </div>
       </header>
 
-      {/* HERO ROW — Studio Dish Photo + Nutrition + À sauver 3D Icons */}
+      {/* HERO ROW — Studio Dish Photo + Nutrition + À sauver 2D Icons */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
         {/* Left 8 cols: Plush Hero Meal Card */}
         <section className="lg:col-span-8 tactile-hero p-6 sm:p-7 flex flex-col justify-between gap-5">
@@ -369,7 +369,7 @@ export function PlanningView({
                   )}
                 </div>
 
-                {/* À-côtés with mini 3D icons */}
+                {/* À-côtés with mini 2D icons */}
                 <div className="pt-3 border-t border-black/[0.055] flex flex-wrap items-center gap-2">
                   <span className="text-xs font-semibold text-[#8E96A6]">En-cas :</span>
                   {focusedSides.map((s) => {
@@ -439,7 +439,7 @@ export function PlanningView({
           )}
         </section>
 
-        {/* Right 4 cols: Clean Nutrition + Soft-3D "À sauver" */}
+        {/* Right 4 cols: Clean Nutrition + 2D "À sauver" */}
         <div className="lg:col-span-4 flex flex-col gap-5">
           <section
             onClick={() => setTab('balance')}

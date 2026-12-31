@@ -49,7 +49,6 @@ export interface Food {
   storage: StorageZone;
   shelfLifeDays: number;
   source?: string;
-  dailyFruit?: boolean;
   custom?: boolean;
 }
 

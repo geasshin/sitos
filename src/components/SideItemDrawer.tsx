@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
-import { useSitos } from '../data/store';
+import { useSitos } from '../state/store';
 import { evaluateDayBalance, suggestSidesForDay } from '../domain/balance';
 import { formatFullDate } from '../domain/dates';
 import { nutrientsForLine } from '../domain/nutrition';

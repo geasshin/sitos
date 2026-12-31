@@ -10,9 +10,9 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import { isNative, openDataFolder } from '../data/storage';
-import { useSitos } from '../data/store';
-import { useAppUpdater } from '../data/updater';
+import { isNative, openDataFolder } from '../state/storage';
+import { useSitos } from '../state/store';
+import { useAppUpdater } from '../state/updater';
 import type { AppData } from '../domain/types';
 import { GoalsWizardDrawer } from './BalanceView';
 

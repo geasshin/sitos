@@ -9,7 +9,7 @@ import {
   TrendingDown,
   TrendingUp,
 } from 'lucide-react';
-import { useSitos } from '../data/store';
+import { useSitos } from '../state/store';
 import {
   analyzeWeights,
   evaluateDayBalance,

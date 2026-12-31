@@ -1,5 +1,5 @@
 import { Search, Settings } from 'lucide-react';
-import { useSitos, type NavTab } from '../data/store';
+import { useSitos, type NavTab } from '../state/store';
 import { macroCalorieShares } from '../domain/nutrition';
 import { formatNumber } from '../domain/units';
 import {

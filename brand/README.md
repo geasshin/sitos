@@ -1,40 +1,34 @@
 # La marque de Sitos
 
-Retenue le 26 novembre : **le bol**, dessiné pour la charte v3.
+Identité retenue pour Sitos 2.0 : **Bol Bauhaus**, une marque géométrique 2D chaleureuse, intégrée au langage visuel
+Tactile Pop macOS.
 
 ## Les fichiers
 
 | Fichier | Rôle |
 |---|---|
-| `marque-bol.svg` | la marque seule, fond transparent. Barre de l’app, favicon, tout usage à plat |
-| `icone-source.svg` | la source de l’icône d’application : carré crème arrondi, bol centré |
-| `../src/assets/marque.svg` | la copie importée par `App.tsx`, identique à `marque-bol.svg` |
+| `brand/icone-source.svg` | source vectorielle maître de l’icône (grille 1 024 × 1 024) |
+| `scripts/build-icons.py` | génère tous les PNG, `icon.icns` et `icon.ico` de `src-tauri/icons/` via AppKit natif macOS |
+| `src/components/NavIcons.tsx` | composant React `SitosLogo` (même géométrie) pour la barre latérale |
+| `src/assets/sitos-mark.svg` | favicon vectorielle référencée par `index.html` |
 
-Les icônes de `src-tauri/icons/` sortent toutes de `icone-source.svg`, rendu en PNG 1 024 px :
+Pour régénérer toutes les icônes d’application après une retouche :
 
 ```sh
-npm run tauri icon /chemin/icone-1024.png
-rm -rf src-tauri/icons/android src-tauri/icons/ios   # l’app ne vise que macOS et Windows
+python3 scripts/build-icons.py
 ```
 
 ## La géométrie
 
-- Grille de 64 pour la marque, de 1 024 pour l’icône.
-- Demi-disque d’encre pour le bol, ellipse de crème à liseré d’encre pour le bord.
-- Icône : carré de rayon 230 sur 1 024 (22,5 %), marges d’encre mesurées à 72 en haut et en bas, 39 à gauche et à droite sur un rendu de 256 px.
-- Aucune retouche par taille : la même géométrie tient de 16 à 1 024 px, il n’y a pas de variante « petite taille » à maintenir.
+- Squircle macOS sur une grille 1 024 × 1 024 (marges optiques intégrées au format `.icns`).
+- Demi-bol sculptural blanc pur, pied arrondi et deux volutes de vapeur géométriques (crème et jaune chaud).
+- Lisibilité identique du favicon 16 px à l’icône Finder 1 024 px, sans détail 3D ni texte intégré.
 
 ## La palette
 
-| Rôle | Jeton | Valeur |
-|---|---|---|
-| Fond | `--paper` | `#fbf3e7` |
-| Encre | `--ink` | `#2a2119` |
-| Bord du bol | `--card` | `#fffdf9` |
-
-La marque n’emploie aucune couleur pastel : elle doit tenir sur n’importe quel fond sans dépendre d’un jeton d’état.
-
-## Ce qui est écarté
-
-Un point de couleur dans le bol (rejeté par Aurélien), la cuillère, le couvercle et le bol deux tons
-(proposés, non retenus), un logotype typographique, un dégradé, une ombre portée.
+| Rôle | Valeur |
+|---|---|
+| Dégradé de fond (haut → bas) | `#FF7040` → `#E64419` |
+| Bol et pied | `#FFFFFF` |
+| Volute de vapeur claire | `#FFE0C8` |
+| Volute de vapeur jaune | `#FFD447` |

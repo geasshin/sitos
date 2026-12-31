@@ -11,7 +11,7 @@ import {
   ShoppingCart,
   Trash2,
 } from 'lucide-react';
-import { useSitos } from '../data/store';
+import { useSitos } from '../state/store';
 import {
   checkedItemsToPurchases,
   formatShoppingListAsText,

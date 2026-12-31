@@ -9,7 +9,7 @@ import {
   Trash2,
   XCircle,
 } from 'lucide-react';
-import { useSitos } from '../data/store';
+import { useSitos } from '../state/store';
 import { formatFullDate } from '../domain/dates';
 import { nutrientsForBatchPortion, nutrientsForBatchTotal, nutrientsForSlot } from '../domain/nutrition';
 import { moveSlot, removeBatch, removeSlot, updateBatch, updateSlot } from '../domain/plan';

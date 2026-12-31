@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Check, Plus, Search } from 'lucide-react';
-import { useSitos } from '../data/store';
+import { useSitos } from '../state/store';
 import { searchFoods } from '../domain/foodSearch';
 import { nutrientsForLine } from '../domain/nutrition';
 import { makeId } from '../domain/text';

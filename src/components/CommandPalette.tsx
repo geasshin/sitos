@@ -9,7 +9,7 @@ import {
   Settings,
   ShoppingCart,
 } from 'lucide-react';
-import { useSitos } from '../data/store';
+import { useSitos } from '../state/store';
 import { normalizeText } from '../domain/text';
 
 export function CommandPalette({

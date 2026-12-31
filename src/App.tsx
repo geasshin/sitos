@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AlertCircle, Download, RotateCcw, X } from 'lucide-react';
-import { StoreProvider, useSitos } from './data/store';
-import { useAppUpdater } from './data/updater';
+import { StoreProvider, useSitos } from './state/store';
+import { useAppUpdater } from './state/updater';
 import { CommandPalette } from './components/CommandPalette';
 import { Sidebar } from './components/Sidebar';
 import { BalanceView } from './views/BalanceView';

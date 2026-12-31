@@ -12,7 +12,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { useSitos } from '../data/store';
+import { useSitos } from '../state/store';
 import { addDays } from '../domain/dates';
 import { nutrientsForLines, scaleSummary } from '../domain/nutrition';
 import { addBatchToPlan, ingredientsForPortions } from '../domain/plan';

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Check, ChefHat, Clock, Plus, Search, Trash2, UtensilsCrossed } from 'lucide-react';
-import { useSitos } from '../data/store';
+import { useSitos } from '../state/store';
 import { addDays, dayShortLabel, dayNumber, formatFullDate } from '../domain/dates';
 import { nutrientsForLines, scaleSummary } from '../domain/nutrition';
 import {

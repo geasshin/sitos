@@ -3,20 +3,9 @@
 @layer base {
   :root {
     --bg-canvas: #F5F6F9;
-    --bg-sidebar: #EBEDF2;
     --bg-card: #FFFFFF;
     --ink: #12151D;
-    --ink-soft: #586070;
-    --ink-faint: #8E96A6;
     --line: rgba(15, 23, 42, 0.068);
-    --line-strong: rgba(15, 23, 42, 0.125);
-
-    --accent-orange: #FF5A26;
-    --accent-coral: #F24E42;
-    --accent-green: #1FB36D;
-    --accent-amber: #F5A524;
-    --accent-blue: #2F86EB;
-    --accent-purple: #8462E8;
 
     --font-rounded: ui-rounded, 'SF Pro Rounded', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     --font-ui: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', sans-serif;
@@ -102,16 +91,6 @@
     0 20px 38px -16px rgba(15, 23, 42, 0.13);
 }
 
-/* Apple-style glazed squircle app icon */
-.app-squircle {
-  position: relative;
-  border-radius: 9px;
-  box-shadow:
-    inset 0 1px 0.5px rgba(255, 255, 255, 0.42),
-    inset 0 -1px 1px rgba(0, 0, 0, 0.12),
-    0 4px 10px -2px var(--sq-shadow, rgba(15, 23, 42, 0.18));
-}
-
 /* Tactile macOS buttons */
 .tactile-btn {
   transition:
@@ -165,11 +144,6 @@
     0 12px 26px -10px rgba(15, 23, 42, 0.22),
     0 3px 8px -2px rgba(15, 23, 42, 0.1),
     0 0 0 1px rgba(15, 23, 42, 0.05);
-}
-
-.studio-icon-img {
-  mix-blend-mode: multiply;
-  filter: contrast(1.03) saturate(1.06);
 }
 
 /* Soft recessed segmented control well */

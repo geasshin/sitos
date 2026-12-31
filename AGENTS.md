@@ -2,62 +2,74 @@
 
 ## Le produit
 
-- Application personnelle macOS (Tauri 2, React, TypeScript) : stock des courses du mois, calendrier un plat par jour,
-  bibliothèque de recettes, nutrition, poids. Profil et contraintes de cuisine d'Aurélien : skill `cuisine-recettes`.
-- **Charte v3 (celle qui fait foi, branche `v3/ludique`)** : papier crème, encre brune, pastels qui portent un sens,
-  Fredoka pour les titres et les chiffres, Nunito pour le texte, formes bombées, ombre franche. Les jetons sont dans
-  `src/theme.css`. Le mode sombre n'est pas soigné en V1, le clair est la référence.
-- **Quatre portes** : Ma semaine, Recettes, Mon frigo, Bilan, plus Paramètres. Aujourd'hui a fusionné avec la semaine.
-  Le bilan vit dans Bilan, la semaine ne le duplique pas.
-- La cuisson en lot suit un modèle écrit dans `docs/ROADMAP-V1.md` : les ingrédients portent sur la fournée entière,
-  le nombre de repas est demandé avant la saisie, et les quantités ne sont jamais multipliées en silence.
-- Le vocabulaire de l'interface suit `docs/LEXIQUE.md` : un mot pour une chose, un chiffre toujours avec son référentiel.
-- Une recette de la bibliothèque n'est jamais modifiée pour adapter un repas : chaque cuisson du plan porte ses propres
-  `ingredients` (et `title` pour un plat maison), voir `mealOf`/`mealOfCook` (src/domain/nutrition.ts) et
-  `setIngredients`/`setPortions` (src/domain/plan.ts).
-- Le stock n'est jamais écrit : il est recalculé (achats − plats cochés − grignotages − ajustements). Un repas non coché
-  ne consomme rien : ne jamais déduire un plat passé par défaut. Les rappels (`pendingPast`, `setSkipped`) servent à le clore.
-- `PlanEntry.eaten` (0,75 · 1 · 1,25) dit la portion réellement mangée : il ne change que le bilan de la journée,
-  jamais les ingrédients consommés ni la fiche. `validatePlan` reçoit `mealsPerDay` : plusieurs repas le même jour
-  ne sont une anomalie que si le réglage en prévoit moins.
-- Nutrition : valeurs des aliments tirées de Ciqual 2020 (code dans `source`) ; objectifs calculés par `targets.ts`
-  (Henry 2005, repères ANSES/OMS, sources dans le README) ; bilan et à-côtés par `balance.ts`. Toute règle chiffrée
-  nouvelle cite sa source et a son test.
+- Application personnelle macOS (Tauri 2, React 19, TypeScript, Tailwind CSS v4) : planning des repas, cuisson en lot,
+  carnet de recettes, frigo & courses, bilan nutritionnel et suivi du poids.
+- **Direction visuelle v2 (Tactile Pop macOS)** : mode clair unique, fond perle `#F5F6F9`, barre latérale macOS
+  `#ECEEF3 → #E8EBF0` avec anneau calorique en bas, cartes blanches tactiles (`src/styles/app.css`), photos studio
+  de plats (`src/assets/dishes/*.webp`), icônes vectorielles 2D éditoriales (`src/components/NavIcons.tsx`,
+  `src/components/FoodIcons2D.tsx`) et logo **Bol Bauhaus** corail-mandarine (`brand/icone-source.svg`).
+  Ne pas utiliser d'icônes 3D, d'émojis système ni d'icônes d'étoiles IA.
+- **Quatre portes + Paramètres** : Planning (`PlanningView`), Recettes (`RecipesView`), Frigo & courses
+  (`FridgeShoppingView`), Bilan (`BalanceView`), plus Paramètres (`SettingsView`) et une palette de commandes `⌘K`.
+- **Rythme libre** : 1, 2 ou 3 repas par jour (`settings.mealsPerDay`) et en-cas / à-côtés toujours disponibles
+  (`journal.sides`), sans jamais casser un planning existant lors d'un changement de réglage.
+- **Cuisson en lot** : chaque fournée (`Batch`) porte ses propres ingrédients pour l'ensemble des portions
+  (`totalPortions`), sans jamais modifier la recette de la bibliothèque. Un créneau (`MealSlot`) pointe vers une
+  fournée et peut porter des ajouts locaux (`extraIngredients`).
+- **Stock recalculé, jamais bloquant** : le stock est dérivé en continu (`achats − fournées déduites − en-cas + ajustements`,
+  jamais négatif). Par défaut (`stockDeductionMode: 'auto'`), une fournée dont la date est passée est déduite
+  automatiquement tout en restant modifiable ou annulable (`skipped`) en un clic ; le mode `manual` n'applique la
+  déduction que sur les fournées marquées `cooked`. Les basiques du placard (`stapleFoodIds`) sont présumés
+  disponibles dans le calcul de faisabilité des recettes.
+- **Unités et nutrition** : conversion universelle `g` / `ml` / `piece` (`src/domain/units.ts`), catalogue Ciqual 2020
+  embarqué (`starter/foods.json`, 3 000+ aliments), cibles calculées par `src/domain/targets.ts` (équations de Henry
+  2005, repères ANSES/OMS), bilan quotidien et hebdomadaire dans `src/domain/balance.ts` (mode Essentiel ou Complet).
+
+## Architecture
+
+- `src/domain/` : logique métier pure et testée (`domain.test.ts`), aucune dépendance UI ou I/O.
+- `src/state/` : persistance (`storage.ts`), store React + undo `⌘Z` (`store.tsx`) et mises à jour Tauri (`updater.ts`).
+  Ne jamais nommer un dossier source `data/` (ignoré par `.gitignore` pour protéger les données locales).
+- `src/components/` et `src/views/` : composants et écrans React.
+- `src-tauri/src/` : commandes natives minimales (`data.rs`, `updater.rs`, `lib.rs`).
+- `server/dataPlugin.ts` : persistance locale sur disque en développement navigateur (`npm run dev`).
 
 ## Données et sécurité
 
 - Le dépôt est **public**. Aucune donnée personnelle (stock, plan, recettes, pesées) n'y entre : `data/` est ignoré,
-  `starter/` ne contient que le catalogue d'aliments et les idées pour le soir.
-- Les vraies données vivent dans `~/Library/Application Support/com.aurelientrouble.sitos/data/`. Ne pas les ouvrir
-  pour un essai. `npm run tauri:dev` les utilise : pour un essai natif, isoler `HOME`
-  (`HOME=<scratch> RUSTUP_HOME=$HOME/.rustup CARGO_HOME=$HOME/.cargo npm run tauri:dev`).
-- L'identifiant `com.aurelientrouble.sitos` et la clé publique de l'updater ne changent jamais : ils désignent le dossier
-  des données et l'identité des mises à jour. La clé privée et son mot de passe sont dans `~/.tauri/` et dans les secrets
-  GitHub ; ne jamais les afficher.
-
-## État
-
-Application personnelle macOS, sans site public : les versions partent par une release manuelle (voir plus bas). Les `node_modules` et la cible Rust ont été purgés le 3 décembre 2026 : prévoir `npm install` et une compilation avant de relancer.
+  `starter/` ne contient que le catalogue d'aliments Ciqual (`starter/foods.json`).
+- Les vraies données vivent dans `~/Library/Application Support/com.aurelientrouble.sitos/data/` (schéma v2,
+  `schemaVersion: 2`). Ne pas les ouvrir pour un essai. `npm run tauri:dev` les utilise : pour un essai natif isolé,
+  définir `HOME` (`HOME=<scratch> RUSTUP_HOME=$HOME/.rustup CARGO_HOME=$HOME/.cargo npm run tauri:dev`).
+- L'identifiant `com.aurelientrouble.sitos` et la clé publique minisign de l'updater dans `src-tauri/tauri.conf.json`
+  ne changent jamais. La clé privée et son mot de passe vivent dans `~/.tauri/` et dans les secrets GitHub : ne jamais
+  les afficher.
 
 ## Commandes
-
-Scripts déclarés dans `package.json`, non exécutés depuis la purge : faire `npm install` avant la première.
 
 | Besoin | Commande |
 |---|---|
 | Interface dans le navigateur | `npm run dev` |
 | Application native | `npm run tauri:dev` |
-| Contrôles | `npm run verify`, `npm run typecheck`, `npm test` |
-| Build de l’application | `npm run tauri:build` |
+| Contrôles complets | `npm run verify`, `npm run typecheck`, `npm test` |
+| Build web | `npm run build` |
+| Build natif | `npm run tauri:build` |
+| Régénérer les icônes macOS | `python3 scripts/build-icons.py` |
 
-Feuille de route : `docs/ROADMAP.md`. Procédure de publication : `docs/RELEASE.md`.
+Procédure de publication : `docs/RELEASE.md`. Sécurité : `SECURITY.md` et `docs/SECURITE.md`.
 
 ## Vérifier
 
-`npm run verify`, `npm run build`, puis `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` et `cargo test`
-dans `src-tauri/`. Pour une interface, `npm run dev` avec un `data/` factice et des captures (navigateur isolé d'Hermes).
+```bash
+npm run verify && npm run build
+cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
+cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+cargo test --manifest-path src-tauri/Cargo.toml
+npm audit --omit=dev --audit-level=high
+```
 
 ## Livrer
 
 - Ne pas commit, pousser ou publier sans demande explicite d'Aurélien.
-- Un push sur `main` ne publie rien. La release se lance à la main (Actions › Release › Run workflow), voir docs/RELEASE.md.
+- Un push sur `main` ne publie rien. La release se déclenche via Actions › Release › Run workflow ou en poussant un
+  tag `publish-*` (voir `docs/RELEASE.md`).
