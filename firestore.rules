@@ -82,6 +82,16 @@ service cloud.firestore {
       return isAuthenticated() && request.auth.uid == userId;
     }
 
+    // Check if the caller is the single authorized owner account for this deployment.
+    // Self-hosters who fork or deploy Sitos on their own Firebase project should
+    // replace this UID with their own Firebase Auth UID, or remove the UID check
+    // below (falling back to `isOwner(userId)`) to allow multi-user access.
+    function isAllowedOwner(userId) {
+      return request.auth != null &&
+        request.auth.uid == userId &&
+        request.auth.uid == 'ZOkgMvgB5aVJHMyGz7xEVBaQY9W2';
+    }
+
     // Strictly restrict document IDs to the 7 Sitos collections
     function isAllowedCollection(collectionName) {
       return collectionName in [
@@ -347,18 +357,19 @@ service cloud.firestore {
     match /users/{userId}/collections/{collectionName} {
       // Allows both single-doc gets and the unbounded collection listener
       // `onSnapshot(collection(db, 'users', uid, 'collections'))`.
-      allow read: if isOwner(userId);
+      // Locked strictly to the single authorized owner UID above.
+      allow read: if isAllowedOwner(userId);
 
       // Both create and update enforce the allow-list and full envelope + payload validator.
-      allow create: if isOwner(userId) &&
+      allow create: if isAllowedOwner(userId) &&
         isAllowedCollection(collectionName) &&
         isValidEnvelope(request.resource.data, collectionName);
 
-      allow update: if isOwner(userId) &&
+      allow update: if isAllowedOwner(userId) &&
         isAllowedCollection(collectionName) &&
         isValidEnvelope(request.resource.data, collectionName);
 
-      allow delete: if isOwner(userId) && isAllowedCollection(collectionName);
+      allow delete: if isAllowedOwner(userId) && isAllowedCollection(collectionName);
     }
 
     // Default deny everything else (no public reads or writes anywhere).

@@ -1,6 +1,12 @@
 import { invoke } from '@tauri-apps/api/core';
 import { createDemoData } from '../domain/demo';
-import type { AppData } from '../domain/types';
+import type { AppData, Recipe } from '../domain/types';
+
+/** Convertit tout ancien statut de recette (ex. hérité v2) vers 'a-tester' ou 'validee'. */
+export function normalizeRecipe(recipe: Recipe): Recipe {
+  const status = recipe.status === 'a-tester' ? 'a-tester' : 'validee';
+  return status === recipe.status ? recipe : { ...recipe, status };
+}
 
 export const COLLECTION_NAMES = [
   'foods',
@@ -82,7 +88,7 @@ export function normalizeAppData(
         raw.stock && typeof raw.stock === 'object' && 'purchases' in (raw.stock as object)
           ? (raw.stock as AppData['stock'])
           : { purchases: [], adjustments: [] },
-      recipes: Array.isArray(raw.recipes) ? (raw.recipes as AppData['recipes']) : [],
+      recipes: Array.isArray(raw.recipes) ? (raw.recipes as AppData['recipes']).map(normalizeRecipe) : [],
       plan:
         raw.plan && typeof raw.plan === 'object' && 'batches' in (raw.plan as object)
           ? (raw.plan as AppData['plan'])

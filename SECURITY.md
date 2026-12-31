@@ -31,12 +31,12 @@ correctifs. Les versions précédentes ne sont pas maintenues.
   fournie par l’utilisateur.
 - **La politique de sécurité du contenu (CSP)** interdit les scripts distants et l’évaluation de code dans la version
   publiée. Le détail est dans [docs/SECURITE.md](docs/SECURITE.md).
-- **Surface native minimale.** Seules 5 commandes Tauri sont exposées au front (`load_data`, `save_collection`,
-  `open_data_folder`, `check_for_app_update`, `install_app_update`), sans commande shell ni accès fichier arbitraire.
+- **Surface native minimale.** Seules les commandes Tauri documentées dans [docs/SECURITE.md](docs/SECURITE.md) sont exposées au front (`load_data`, `save_collection`, `open_data_folder`, `check_for_app_update`, `install_app_update`, commandes IA Gemini opt-in avec clé locale `data/ai-secrets.json` en `0600`, recherche Open Food Facts opt-in et lecture lecture-seule de Sylloge).
 - **Les données ne sont pas dans le dépôt.** `data/` est ignoré par Git, et `npm run check:data` échoue si un fichier
   de données ou un export y entre.
 - **Aucune donnée n’est envoyée à un serveur Sitos**, puisqu’il n’y en a pas. Les seules sorties réseau sont les mises
-  à jour GitHub et, le cas échéant, une URL d’image externe que tu saisis toi-même sur une recette.
+  à jour GitHub, les URL d’images externes que tu saisis toi-même, et — uniquement si tu les déclenches — les appels
+  opt-in vers Open Food Facts ou l’API Gemini avec ta propre clé.
 
 ## Ce qui n’est pas protégé
 

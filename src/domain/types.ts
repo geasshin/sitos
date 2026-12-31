@@ -107,7 +107,7 @@ export type DishStyle =
 
 export type DishType = 'Plat' | 'Entrée' | 'Accompagnement' | 'Petit-déjeuner' | 'Dessert' | 'Sauce' | 'Autre';
 
-export type RecipeStatus = 'a-tester' | 'validee' | 'maitrisee';
+export type RecipeStatus = 'a-tester' | 'validee';
 
 export interface Recipe {
   id: string;
@@ -120,6 +120,8 @@ export interface Recipe {
   fridgeDays: number;
   dishStyle?: DishStyle;
   coverUrl?: string;
+  source?: string;
+  externalId?: string;
   ingredients: QuantityLine[];
   steps: string[];
   note?: string;

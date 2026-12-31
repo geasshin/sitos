@@ -18,6 +18,7 @@ import type { QuantityLine, Unit } from '../domain/types';
 import { availableUnits, formatNumber, roundDisplay } from '../domain/units';
 import { DishVisual } from './DishVisual';
 import { FoodSearch } from './FoodSearch';
+import { Select } from './Select';
 import { SlideOver } from './SlideOver';
 
 /**
@@ -407,17 +408,17 @@ export function MealInspectorDrawer({
                   </button>
 
                   {units.length > 1 ? (
-                    <select
+                    <Select
+                      size="sm"
+                      ariaLabel="Unité"
                       value={ing.unit}
-                      onChange={(e) => updateIngredient(idx, { unit: e.target.value as Unit })}
-                      className="px-1.5 py-1 rounded-lg bg-[#F2F4F8] text-[11px] font-semibold text-[#4B5262] outline-none cursor-pointer"
-                    >
-                      {units.map((u) => (
-                        <option key={u} value={u}>
-                          {u === 'piece' ? 'pce' : u}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(u) => updateIngredient(idx, { unit: u as Unit })}
+                      options={units.map((u) => ({
+                        value: u,
+                        label: u === 'piece' ? 'pce' : u,
+                      }))}
+                      className="w-[62px]"
+                    />
                   ) : (
                     <span className="text-[11px] font-semibold text-[#7D8594] w-8 text-center">
                       {ing.unit === 'piece' ? 'pce' : ing.unit}

@@ -21,6 +21,7 @@ import {
   isNative,
   loadLocalAppData,
   loadLocalRaw,
+  normalizeRecipe,
   saveAllLocalCollections,
   saveLocalCollection,
   type CollectionName,
@@ -347,12 +348,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const importFullJson = useCallback(
     (next: AppData) => {
+      const normalized: AppData = {
+        ...next,
+        recipes: Array.isArray(next.recipes) ? next.recipes.map(normalizeRecipe) : [],
+      };
       setData((prev) => {
         setHistory((h) => [...h.slice(-29), prev]);
-        return next;
+        return normalized;
       });
-      dataRef.current = next;
-      persistAll(next);
+      dataRef.current = normalized;
+      persistAll(normalized);
       showToast('Sauvegarde importée avec succès', true);
     },
     [persistAll, showToast],

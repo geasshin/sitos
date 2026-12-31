@@ -1,11 +1,16 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
   Cloud,
   CloudUpload,
+  Cpu,
   Database,
   Download,
+  Eye,
+  EyeOff,
   FolderOpen,
+  KeyRound,
+  Loader2,
   LogOut,
   RefreshCw,
   RotateCcw,
@@ -15,11 +20,32 @@ import {
 } from 'lucide-react';
 import { AuthForm } from '../components/AuthScreen';
 import { SyncBadge } from '../components/MobileNav';
+import {
+  clearAiKey,
+  getAiConfig,
+  saveAiConfig,
+  testAiConnection,
+  type AiConfigStatus,
+} from '../state/bridge';
+import {
+  clearRuntimeFirebaseConfig,
+  isRuntimeFirebaseConfig,
+  parseFirebaseConfigInput,
+  saveRuntimeFirebaseConfig,
+} from '../state/firebase';
 import { isNative, openDataFolder } from '../state/storage';
 import { useSitos } from '../state/store';
 import { useAppUpdater } from '../state/updater';
 import type { AppData } from '../domain/types';
+import { Select } from '../components/Select';
+import { SyllogeImportModal } from '../components/SyllogeImportModal';
 import { GoalsWizardDrawer } from './BalanceView';
+
+const GEMINI_MODELS = [
+  { value: 'gemini-2.5-flash', label: 'gemini-2.5-flash', hint: 'Recommandé · rapide et multimodal' },
+  { value: 'gemini-2.5-flash-lite', label: 'gemini-2.5-flash-lite', hint: 'Très économique' },
+  { value: 'gemini-2.5-pro', label: 'gemini-2.5-pro', hint: 'Plus précis sur recettes complexes' },
+] as const;
 
 export function SettingsView() {
   const {
@@ -39,10 +65,14 @@ export function SettingsView() {
     signOut,
   } = useSitos();
   const [goalsOpen, setGoalsOpen] = useState(false);
+  const [syllogeOpen, setSyllogeOpen] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const [confirmMigrate, setConfirmMigrate] = useState(false);
   const [migrating, setMigrating] = useState(false);
   const [migrateError, setMigrateError] = useState<string | null>(null);
+  const [showFirebaseConfigForm, setShowFirebaseConfigForm] = useState(false);
+  const [firebaseConfigInput, setFirebaseConfigInput] = useState('');
+  const [firebaseConfigError, setFirebaseConfigError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
   const updater = useAppUpdater(false);
 
@@ -58,6 +88,101 @@ export function SettingsView() {
       setMigrateError(err instanceof Error ? err.message : 'Échec de l’envoi vers Firebase.');
     } finally {
       setMigrating(false);
+    }
+  };
+
+  const handleSaveFirebaseConfig = () => {
+    setFirebaseConfigError(null);
+    const parsed = parseFirebaseConfigInput(firebaseConfigInput);
+    if (!parsed) {
+      setFirebaseConfigError(
+        'Configuration invalide ou incomplète. Colle le JSON ou le bloc firebaseConfig contenant apiKey, authDomain, projectId et appId.',
+      );
+      return;
+    }
+    saveRuntimeFirebaseConfig(parsed);
+  };
+
+  // Assistant IA (Gemini)
+  const [aiConfig, setAiConfig] = useState<AiConfigStatus>({
+    configured: false,
+    maskedKey: null,
+    model: 'gemini-2.5-flash',
+  });
+  const [apiKeyInput, setApiKeyInput] = useState('');
+  const [showKey, setShowKey] = useState(false);
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiFeedback, setAiFeedback] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
+
+  useEffect(() => {
+    getAiConfig()
+      .then((cfg) => setAiConfig(cfg))
+      .catch(() => {});
+  }, []);
+
+  const handleSaveAiKey = async () => {
+    const trimmed = apiKeyInput.trim();
+    if (!trimmed) return;
+    setAiBusy(true);
+    setAiFeedback(null);
+    try {
+      const next = await saveAiConfig({ apiKey: trimmed, model: aiConfig.model });
+      setAiConfig(next);
+      setApiKeyInput('');
+      setAiFeedback({ kind: 'ok', text: `Clé enregistrée en local (${next.maskedKey ?? 'masquée'}).` });
+    } catch (err) {
+      setAiFeedback({
+        kind: 'error',
+        text: err instanceof Error ? err.message : 'Impossible d’enregistrer la clé.',
+      });
+    } finally {
+      setAiBusy(false);
+    }
+  };
+
+  const handleChangeModel = async (model: string) => {
+    setAiFeedback(null);
+    try {
+      const next = await saveAiConfig({ model });
+      setAiConfig(next);
+    } catch (err) {
+      setAiFeedback({
+        kind: 'error',
+        text: err instanceof Error ? err.message : 'Impossible de changer le modèle.',
+      });
+    }
+  };
+
+  const handleTestAi = async () => {
+    setAiBusy(true);
+    setAiFeedback(null);
+    try {
+      const res = await testAiConnection();
+      setAiFeedback({ kind: 'ok', text: `Connexion réussie avec ${res.model}.` });
+    } catch (err) {
+      setAiFeedback({
+        kind: 'error',
+        text: err instanceof Error ? err.message : 'Échec du test de connexion.',
+      });
+    } finally {
+      setAiBusy(false);
+    }
+  };
+
+  const handleClearAiKey = async () => {
+    setAiBusy(true);
+    setAiFeedback(null);
+    try {
+      const next = await clearAiKey();
+      setAiConfig(next);
+      setAiFeedback({ kind: 'ok', text: 'Clé API supprimée de ce Mac.' });
+    } catch (err) {
+      setAiFeedback({
+        kind: 'error',
+        text: err instanceof Error ? err.message : 'Impossible de supprimer la clé.',
+      });
+    } finally {
+      setAiBusy(false);
     }
   };
 
@@ -251,7 +376,118 @@ export function SettingsView() {
         </button>
       </section>
 
-      {/* 3. Synchronisation cloud (Firebase) */}
+      {/* 3. Assistant IA (Gemini) */}
+      <section className="tactile-card p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Cpu size={16} className="text-[#2F86EB]" />
+            <h2 className="font-display text-lg font-bold text-[#14171F]">Assistant IA (Gemini)</h2>
+          </div>
+          <span
+            className={`text-[11px] font-bold px-2.5 py-1 rounded-full ${
+              aiConfig.configured
+                ? 'bg-[#E6F8EE] text-[#0E7A48]'
+                : 'bg-[#F1F3F7] text-[#646C7D]'
+            }`}
+          >
+            {aiConfig.configured
+              ? `Clé enregistrée : ${aiConfig.maskedKey ?? '••••'}`
+              : 'Aucune clé configurée'}
+          </span>
+        </div>
+
+        <p className="text-xs text-[#7D8594] leading-relaxed">
+          Sert à importer des recettes depuis un lien YouTube, un article web, du texte ou une photo, et à
+          analyser tes tickets de caisse / captures de courses. Ta clé reste stockée uniquement dans{' '}
+          <code className="text-[11px] bg-[#F2F4F8] px-1.5 py-0.5 rounded">data/ai-secrets.json</code>{' '}
+          (permissions <code className="text-[11px]">0600</code>) et n’est jamais incluse dans les exports
+          JSON.
+        </p>
+
+        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
+          <label className="sm:col-span-8 space-y-1">
+            <span className="text-[11px] font-bold text-[#646C7D] flex items-center gap-1">
+              <KeyRound size={11} />
+              Clé API Gemini
+            </span>
+            <div className="relative">
+              <input
+                type={showKey ? 'text' : 'password'}
+                value={apiKeyInput}
+                onChange={(e) => setApiKeyInput(e.target.value)}
+                placeholder={aiConfig.configured ? 'Saisir une nouvelle clé pour remplacer…' : 'AIza…'}
+                autoComplete="off"
+                className="w-full pl-3.5 pr-9 py-2 rounded-xl bg-[#F6F7FA] border border-black/[0.08] text-xs font-mono outline-none focus:border-[#2F86EB] focus:bg-white"
+              />
+              <button
+                type="button"
+                onClick={() => setShowKey((v) => !v)}
+                aria-label={showKey ? 'Masquer la clé' : 'Afficher la clé'}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#8E96A6] hover:text-[#12151D] cursor-pointer"
+              >
+                {showKey ? <EyeOff size={14} /> : <Eye size={14} />}
+              </button>
+            </div>
+          </label>
+
+          <div className="sm:col-span-4 space-y-1">
+            <span className="block text-[11px] font-bold text-[#646C7D]">Modèle</span>
+            <Select<string>
+              ariaLabel="Modèle Gemini"
+              value={aiConfig.model}
+              onChange={(m) => void handleChangeModel(m)}
+              options={GEMINI_MODELS}
+              className="w-full"
+            />
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={aiBusy || !apiKeyInput.trim()}
+            onClick={() => void handleSaveAiKey()}
+            className="btn-primary px-4 py-2 rounded-xl text-xs font-bold disabled:opacity-40 tactile-btn cursor-pointer"
+          >
+            Enregistrer la clé
+          </button>
+
+          {aiConfig.configured && (
+            <>
+              <button
+                type="button"
+                disabled={aiBusy}
+                onClick={() => void handleTestAi()}
+                className="btn-secondary px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+              >
+                {aiBusy ? <Loader2 size={13} className="animate-spin" /> : null}
+                Tester la connexion
+              </button>
+              <button
+                type="button"
+                disabled={aiBusy}
+                onClick={() => void handleClearAiKey()}
+                className="px-3.5 py-2 rounded-xl bg-[#FDECEF] hover:bg-[#FBD8DF] text-[#C82E4D] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              >
+                <Trash2 size={13} />
+                Supprimer la clé
+              </button>
+            </>
+          )}
+        </div>
+
+        {aiFeedback && (
+          <p
+            className={`text-xs font-semibold ${
+              aiFeedback.kind === 'ok' ? 'text-[#0E7A48]' : 'text-[#C8294A]'
+            }`}
+          >
+            {aiFeedback.text}
+          </p>
+        )}
+      </section>
+
+      {/* 4. Synchronisation cloud (Firebase) */}
       <section className="tactile-card p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -262,9 +498,63 @@ export function SettingsView() {
         </div>
 
         {!cloudConfigured && (
-          <p className="text-xs text-[#7D8594]">
-            Firebase n’est pas configuré dans cette version. Sitos fonctionne en mode 100 % local sur cet appareil.
-          </p>
+          <div className="space-y-3">
+            <p className="text-xs text-[#7D8594] leading-relaxed">
+              Firebase n’est pas encore configuré sur cet appareil. Sitos fonctionne en mode 100 % local.
+              Pour synchroniser avec ton iPhone, colle la configuration Web de ton projet Firebase ci-dessous.
+            </p>
+
+            {!showFirebaseConfigForm ? (
+              <button
+                type="button"
+                onClick={() => setShowFirebaseConfigForm(true)}
+                className="px-3.5 py-2 rounded-xl bg-[#E6F2FE] hover:bg-[#D5E9FC] text-[#1C6EC2] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              >
+                <Cloud size={14} />
+                Configurer mon projet Firebase
+              </button>
+            ) : (
+              <div className="space-y-3 p-4 rounded-2xl bg-[#F5F7FA] border border-black/[0.06]">
+                <label className="block space-y-1.5">
+                  <span className="text-[11px] font-bold text-[#586070]">
+                    Configuration JSON ou bloc firebaseConfig
+                  </span>
+                  <textarea
+                    rows={5}
+                    value={firebaseConfigInput}
+                    onChange={(e) => setFirebaseConfigInput(e.target.value)}
+                    placeholder={`{\n  "apiKey": "AIza...",\n  "authDomain": "mon-projet.firebaseapp.com",\n  "projectId": "mon-projet",\n  "appId": "1:...:web:..."\n}`}
+                    spellCheck={false}
+                    className="w-full px-3 py-2 rounded-xl bg-white border border-black/[0.09] text-[11.5px] font-mono text-[#12151D] outline-none focus:border-[#348CE8]"
+                  />
+                </label>
+
+                {firebaseConfigError && (
+                  <p className="text-xs font-semibold text-[#C82E4D]">{firebaseConfigError}</p>
+                )}
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleSaveFirebaseConfig}
+                    className="btn-primary px-4 py-2 rounded-xl text-xs font-bold tactile-btn cursor-pointer"
+                  >
+                    Activer Firebase
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowFirebaseConfigForm(false);
+                      setFirebaseConfigError(null);
+                    }}
+                    className="px-3 py-2 rounded-xl bg-white border border-black/[0.08] text-[#5A6170] text-xs font-bold cursor-pointer"
+                  >
+                    Annuler
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
         )}
 
         {cloudConfigured && !user && (
@@ -273,6 +563,17 @@ export function SettingsView() {
               Connecte-toi pour synchroniser automatiquement ton planning, ton frigo, tes courses et ton bilan entre ton Mac et ton iPhone (avec fonctionnement hors ligne).
             </p>
             <AuthForm compact />
+            {isRuntimeFirebaseConfig && (
+              <div className="pt-2 border-t border-black/[0.06]">
+                <button
+                  type="button"
+                  onClick={clearRuntimeFirebaseConfig}
+                  className="text-[11.5px] font-semibold text-[#7D8594] hover:text-[#C82E4D] cursor-pointer"
+                >
+                  Retirer la config Firebase de cet appareil
+                </button>
+              </div>
+            )}
           </div>
         )}
 
@@ -348,11 +649,23 @@ export function SettingsView() {
                 )}
               </div>
             )}
+
+            {isRuntimeFirebaseConfig && (
+              <div className="pt-2 border-t border-black/[0.06]">
+                <button
+                  type="button"
+                  onClick={clearRuntimeFirebaseConfig}
+                  className="text-[11.5px] font-semibold text-[#7D8594] hover:text-[#C82E4D] cursor-pointer"
+                >
+                  Retirer la config Firebase de cet appareil
+                </button>
+              </div>
+            )}
           </div>
         )}
       </section>
 
-      {/* 4. Données & sauvegardes */}
+      {/* 5. Données & sauvegardes */}
       <section className="tactile-card p-6 space-y-4">
         <div className="flex items-center gap-2">
           <Database size={16} className="text-[#348CE8]" />
@@ -367,10 +680,19 @@ export function SettingsView() {
             : 'Tout reste stocké sur ton Mac (aucun compte, aucun cloud).'}
           {' '}Catalogue embarqué :{' '}
           <strong className="text-[#14171F]">{foods.length.toLocaleString('fr-FR')} aliments</strong> (table
-          ANSES Ciqual 2020 + tes aliments personnels).
+          ANSES Ciqual 2020 + base culinaire Sitos + tes aliments personnels).
         </p>
 
         <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => setSyllogeOpen(true)}
+            className="px-3.5 py-2 rounded-xl bg-[#EDF5FF] hover:bg-[#DCEBFF] text-xs font-bold text-[#1D6AD2] flex items-center gap-1.5 cursor-pointer"
+          >
+            <Database size={14} />
+            Importer depuis Sylloge
+          </button>
+
           <button
             type="button"
             onClick={exportJson}
@@ -455,7 +777,7 @@ export function SettingsView() {
         </div>
       </section>
 
-      {/* 4. Application & mises à jour */}
+      {/* 6. Application & mises à jour */}
       <section className="tactile-card p-6 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -508,6 +830,7 @@ export function SettingsView() {
       </section>
 
       <GoalsWizardDrawer open={goalsOpen} onClose={() => setGoalsOpen(false)} />
+      <SyllogeImportModal open={syllogeOpen} onClose={() => setSyllogeOpen(false)} />
     </div>
   );
 }

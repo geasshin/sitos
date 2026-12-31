@@ -1,17 +1,24 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertCircle,
   Check,
   ChefHat,
   ClipboardCopy,
   FileText,
+  ImagePlus,
+  Loader2,
   Minus,
   PackageCheck,
   Plus,
+  ScanLine,
   Search,
   ShoppingCart,
   Trash2,
 } from 'lucide-react';
 import { useSitos } from '../state/store';
+import { getAiConfig, parseReceiptWithAi } from '../state/bridge';
+import { compressImageFileToDataUrl } from '../domain/imageUtils';
+import { matchReceiptItemsToOrderLines } from '../domain/recipeImport';
 import {
   checkedItemsToPurchases,
   formatShoppingListAsText,
@@ -20,11 +27,13 @@ import {
 } from '../domain/shopping';
 import { adjustmentDeltaForTarget } from '../domain/stock';
 import { makeId, normalizeText } from '../domain/text';
-import type { StorageZone } from '../domain/types';
-import { formatGramsSmart, formatQuantity, toGrams } from '../domain/units';
+import type { StorageZone, Unit } from '../domain/types';
+import { availableUnits, formatGramsSmart, formatQuantity, toGrams } from '../domain/units';
 import { FoodChipVisual } from '../components/DishVisual';
 import { FoodSearch } from '../components/FoodSearch';
+import { Modal } from '../components/Modal';
 import { IconPantry } from '../components/NavIcons';
+import { Select } from '../components/Select';
 import { SlideOver } from '../components/SlideOver';
 
 type SubTab = 'stock' | 'shopping';
@@ -252,8 +261,8 @@ export function FridgeShoppingView() {
                 onClick={() => setImportOpen(true)}
                 className="btn-secondary px-3.5 py-2 rounded-xl text-xs font-bold text-[#12151D] flex items-center gap-1.5 tactile-btn cursor-pointer"
               >
-                <FileText size={13} className="text-[#2F86EB]" />
-                Importer une commande
+                <ScanLine size={13} className="text-[#2F86EB]" />
+                Importer ticket / commande
               </button>
               <button
                 type="button"
@@ -496,6 +505,14 @@ export function FridgeShoppingView() {
               </button>
               <button
                 type="button"
+                onClick={() => setImportOpen(true)}
+                className="px-3.5 py-2 rounded-xl bg-white border border-black/[0.08] hover:bg-[#FAFBFD] text-xs font-bold text-[#14171F] flex items-center gap-1.5 cursor-pointer"
+              >
+                <ScanLine size={13} className="text-[#2F86EB]" />
+                Importer ticket / commande
+              </button>
+              <button
+                type="button"
                 onClick={copyShoppingList}
                 className="px-3.5 py-2 rounded-xl bg-white border border-black/[0.08] hover:bg-[#FAFBFD] text-xs font-bold text-[#14171F] flex items-center gap-1.5 cursor-pointer"
               >
@@ -680,8 +697,16 @@ export function FridgeShoppingView() {
         />
       </SlideOver>
 
-      {/* Drawer: Order Import (pasted text) */}
-      <OrderImportDrawer open={importOpen} onClose={() => setImportOpen(false)} foods={foods} />
+      {/* Modal: Order / Receipt OCR Import */}
+      <OrderImportModal
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        foods={foods}
+        onOpenSettings={() => {
+          setImportOpen(false);
+          setTab('settings');
+        }}
+      />
 
       {/* Drawer: Basiques du placard */}
       <SlideOver
@@ -810,21 +835,104 @@ export function FridgeShoppingView() {
   );
 }
 
-function OrderImportDrawer({
+type ImportMode = 'receipt' | 'text';
+
+function OrderImportModal({
   open,
   onClose,
   foods,
+  onOpenSettings,
 }: {
   open: boolean;
   onClose: () => void;
   foods: ReturnType<typeof useSitos>['foods'];
+  onOpenSettings: () => void;
 }) {
   const { today, foodMap, mutate } = useSitos();
+  const fileRef = useRef<HTMLInputElement | null>(null);
+
+  const [mode, setMode] = useState<ImportMode>('receipt');
+  const [aiConfigured, setAiConfigured] = useState<boolean | null>(null);
   const [raw, setRaw] = useState('');
   const [parsed, setParsed] = useState<ParsedOrderLine[] | null>(null);
+  const [replacingId, setReplacingId] = useState<string | null>(null);
 
-  const handleAnalyze = () => {
+  // Receipt OCR state
+  const [imagePreview, setImagePreview] = useState<string | null>(null);
+  const [imageBase64, setImageBase64] = useState<string | null>(null);
+  const [imageMime, setImageMime] = useState<string>('image/jpeg');
+  const [ocrLoading, setOcrLoading] = useState(false);
+  const [ocrError, setOcrError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    getAiConfig()
+      .then((cfg) => setAiConfigured(cfg.configured))
+      .catch(() => setAiConfigured(false));
+  }, [open]);
+
+  const loadImageFile = async (file: File) => {
+    setOcrError(null);
+    try {
+      const res = await compressImageFileToDataUrl(file, {
+        maxDimension: 1600,
+        quality: 0.88,
+        forceJpeg: true,
+      });
+      setImagePreview(res.dataUrl);
+      setImageBase64(res.base64);
+      setImageMime(res.mimeType);
+    } catch (err) {
+      setOcrError(err instanceof Error ? err.message : 'Impossible de lire cette image.');
+    }
+  };
+
+  // Permet de coller une capture d'écran directement via ⌘V
+  useEffect(() => {
+    if (!open || mode !== 'receipt' || parsed) return;
+    const onPaste = (e: ClipboardEvent) => {
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      for (const item of items) {
+        if (item.type.startsWith('image/')) {
+          const file = item.getAsFile();
+          if (file) {
+            e.preventDefault();
+            void loadImageFile(file);
+            break;
+          }
+        }
+      }
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  }, [open, mode, parsed]);
+
+  const handleAnalyzeText = () => {
     setParsed(parseOrderText(raw, foods));
+  };
+
+  const handleAnalyzeReceipt = async () => {
+    if (!imageBase64) return;
+    setOcrLoading(true);
+    setOcrError(null);
+    try {
+      const items = await parseReceiptWithAi({ imageBase64, imageMime });
+      const lines = matchReceiptItemsToOrderLines(items, foods);
+      if (lines.length === 0) {
+        setOcrError("Aucun produit alimentaire détecté sur l'image.");
+      } else {
+        setParsed(lines);
+      }
+    } catch (err) {
+      setOcrError(err instanceof Error ? err.message : "Échec de l'analyse OCR Gemini.");
+    } finally {
+      setOcrLoading(false);
+    }
+  };
+
+  const updateLine = (id: string, patch: Partial<ParsedOrderLine>) => {
+    setParsed((prev) => (prev ? prev.map((l) => (l.id === id ? { ...l, ...patch } : l)) : null));
   };
 
   const handleCommit = () => {
@@ -855,42 +963,67 @@ function OrderImportDrawer({
     );
     setRaw('');
     setParsed(null);
+    setImagePreview(null);
+    setImageBase64(null);
+    setReplacingId(null);
     onClose();
   };
 
+  const validCount = parsed ? parsed.filter((p) => p.foodId && p.amount > 0).length : 0;
+
   return (
-    <SlideOver
+    <Modal
       open={open}
-      onClose={onClose}
-      title="Importer une commande"
-      subtitle="Colle ton reçu Drive ou ta liste de courses (un produit par ligne)"
-      width="max-w-[560px]"
+      onClose={() => {
+        setReplacingId(null);
+        onClose();
+      }}
+      title="Importer un ticket ou une commande"
+      subtitle="Analyse une photo de ticket de caisse / capture Drive (Gemini) ou colle ton texte"
+      width="max-w-[700px]"
       footer={
         parsed ? (
           <>
             <button
               type="button"
-              onClick={() => setParsed(null)}
-              className="px-4 py-2 rounded-xl bg-[#F2F4F8] text-xs font-bold text-[#5A6170] cursor-pointer"
+              onClick={() => {
+                setParsed(null);
+                setReplacingId(null);
+              }}
+              className="btn-secondary px-4 py-2 rounded-xl text-xs font-bold text-[#586070] cursor-pointer"
             >
-              Modifier le texte
+              Retour
             </button>
             <button
               type="button"
+              disabled={validCount === 0}
               onClick={handleCommit}
-              className="px-5 py-2.5 rounded-xl bg-[#22B573] hover:bg-[#199D61] text-white text-xs font-bold tactile-btn cursor-pointer"
+              className="px-5 py-2.5 rounded-xl bg-[#1FB36D] hover:bg-[#17995B] disabled:opacity-40 text-white text-xs font-bold tactile-btn cursor-pointer"
             >
-              Ajouter {parsed.filter((p) => p.foodId).length} produits au stock
+              Ajouter {validCount} produit{validCount > 1 ? 's' : ''} au frigo
+            </button>
+          </>
+        ) : mode === 'receipt' ? (
+          <>
+            <span className="text-xs text-[#8F96A4]">Astuce : ⌘V colle une capture d’écran</span>
+            <button
+              type="button"
+              onClick={() => void handleAnalyzeReceipt()}
+              disabled={!imageBase64 || ocrLoading || aiConfigured === false}
+              className="btn-primary px-5 py-2.5 rounded-xl disabled:opacity-40 text-xs font-bold flex items-center gap-1.5 tactile-btn cursor-pointer"
+            >
+              {ocrLoading ? <Loader2 size={13} className="animate-spin" /> : <ScanLine size={13} />}
+              {ocrLoading ? 'Analyse en cours…' : 'Analyser le ticket'}
             </button>
           </>
         ) : (
           <>
-            <span className="text-xs text-[#8F96A4]">Reconnait kg, g, ml, L, pots, pièces…</span>
+            <span className="text-xs text-[#8F96A4]">Reconnaît kg, g, ml, L, pots, pièces…</span>
             <button
               type="button"
-              onClick={handleAnalyze}
+              onClick={handleAnalyzeText}
               disabled={!raw.trim()}
-              className="px-5 py-2.5 rounded-xl bg-[#FF5C28] hover:bg-[#EA4B19] disabled:opacity-40 text-white text-xs font-bold tactile-btn cursor-pointer"
+              className="btn-primary px-5 py-2.5 rounded-xl disabled:opacity-40 text-xs font-bold tactile-btn cursor-pointer"
             >
               Analyser la commande
             </button>
@@ -899,51 +1032,231 @@ function OrderImportDrawer({
       }
     >
       {!parsed ? (
-        <div className="space-y-3">
-          <textarea
-            rows={10}
-            value={raw}
-            onChange={(e) => setRaw(e.target.value)}
-            placeholder={'1,5 kg de riz\n4 courgettes\n8 pots de skyr\n500 g pâtes\n1 L lait demi-écrémé\n200 g feta'}
-            className="w-full p-4 rounded-2xl bg-white border border-black/[0.08] text-sm leading-relaxed outline-none focus:border-[#FF5C28]"
-          />
-          <button
-            type="button"
-            onClick={() =>
-              setRaw('1 kg de riz\n4 courgettes\n8 pots de skyr\n500 g pâtes\n12 œufs\n250 g tomates cerises')
-            }
-            className="text-xs font-bold text-[#348CE8] hover:underline cursor-pointer"
-          >
-            Remplir un exemple pour tester →
-          </button>
+        <div className="space-y-4">
+          <div className="mac-well p-1 rounded-2xl grid grid-cols-2 gap-1">
+            <button
+              type="button"
+              onClick={() => setMode('receipt')}
+              className={`py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                mode === 'receipt' ? 'bg-white text-[#12151D] shadow-xs' : 'text-[#5E6676]'
+              }`}
+            >
+              <ScanLine size={14} />
+              Ticket / Capture (IA)
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode('text')}
+              className={`py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                mode === 'text' ? 'bg-white text-[#12151D] shadow-xs' : 'text-[#5E6676]'
+              }`}
+            >
+              <FileText size={14} />
+              Texte collé (Drive)
+            </button>
+          </div>
+
+          {mode === 'receipt' ? (
+            <div className="space-y-3">
+              {aiConfigured === false && (
+                <div className="p-3.5 rounded-2xl bg-[#FFF9E8] border border-[#F59E0B]/35 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-semibold text-[#7C4D00]">
+                    Configure ta clé API Gemini dans Paramètres pour activer la lecture de tickets.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={onOpenSettings}
+                    className="px-3 py-1.5 rounded-lg bg-[#12151D] text-white text-[11px] font-bold cursor-pointer"
+                  >
+                    Ouvrir les paramètres →
+                  </button>
+                </div>
+              )}
+
+              <div
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const file = e.dataTransfer.files?.[0];
+                  if (file && file.type.startsWith('image/')) void loadImageFile(file);
+                }}
+                onClick={() => fileRef.current?.click()}
+                className="p-6 rounded-2xl bg-white border-2 border-dashed border-black/[0.12] hover:border-[#2F86EB]/60 flex flex-col items-center justify-center gap-2.5 text-center transition-all cursor-pointer"
+              >
+                {imagePreview ? (
+                  <img
+                    src={imagePreview}
+                    alt="Aperçu du ticket"
+                    className="max-h-[260px] rounded-xl shadow-sm object-contain"
+                  />
+                ) : (
+                  <>
+                    <div className="w-12 h-12 rounded-2xl bg-[#EDF5FF] text-[#2F86EB] flex items-center justify-center">
+                      <ImagePlus size={22} />
+                    </div>
+                    <div className="text-sm font-bold text-[#12151D]">
+                      Dépose une photo de ticket ou clique pour choisir
+                    </div>
+                    <div className="text-xs text-[#767F90]">
+                      Tu peux aussi faire <strong>⌘V</strong> pour coller directement une capture d’écran.
+                    </div>
+                  </>
+                )}
+                <input
+                  ref={fileRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) void loadImageFile(file);
+                    e.target.value = '';
+                  }}
+                />
+              </div>
+
+              {imagePreview && (
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setImagePreview(null);
+                      setImageBase64(null);
+                    }}
+                    className="text-xs font-semibold text-[#C8294A] hover:underline cursor-pointer"
+                  >
+                    Retirer l’image
+                  </button>
+                </div>
+              )}
+
+              {ocrError && (
+                <div className="p-3 rounded-2xl bg-[#FEF2F2] border border-[#F24E42]/25 text-xs font-semibold text-[#C8294A] flex items-start gap-2">
+                  <AlertCircle size={15} className="shrink-0 mt-0.5" />
+                  <span>{ocrError}</span>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <textarea
+                rows={9}
+                value={raw}
+                onChange={(e) => setRaw(e.target.value)}
+                placeholder={'1,5 kg de riz\n4 courgettes\n8 pots de skyr\n500 g pâtes\n1 L lait demi-écrémé\n200 g feta'}
+                className="w-full p-4 rounded-2xl bg-white border border-black/[0.08] text-sm leading-relaxed outline-none focus:border-[#FF5C28]"
+              />
+              <button
+                type="button"
+                onClick={() =>
+                  setRaw('1 kg de riz\n4 courgettes\n8 pots de skyr\n500 g pâtes\n12 œufs\n250 g tomates cerises')
+                }
+                className="text-xs font-bold text-[#2F86EB] hover:underline cursor-pointer"
+              >
+                Remplir un exemple pour tester →
+              </button>
+            </div>
+          )}
         </div>
       ) : (
-        <div className="space-y-2">
+        <div className="space-y-2.5">
+          <div className="text-xs font-bold text-[#5E6676]">
+            Vérifie les {parsed.length} lignes détectées ({validCount} associées au catalogue)
+          </div>
           {parsed.map((line) => {
             const food = line.foodId ? foodMap.get(line.foodId) : undefined;
+            const units = food ? availableUnits(food) : (['g', 'ml', 'piece'] as Unit[]);
+            const isReplacing = replacingId === line.id;
             return (
               <div
                 key={line.id}
-                className="p-3 rounded-2xl bg-white border border-black/[0.07] flex items-center justify-between gap-3"
+                className="p-3 rounded-2xl bg-white border border-black/[0.07] space-y-2.5"
               >
-                <div className="min-w-0">
-                  <div className="text-[11px] text-[#8F96A4] truncate">« {line.raw} »</div>
-                  <div className={`text-sm font-bold truncate ${food ? 'text-[#14171F]' : 'text-[#E5484D]'}`}>
-                    {food ? food.name : 'Non reconnu — sera ignoré'}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[11px] text-[#8F96A4] truncate">« {line.raw} »</div>
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`text-sm font-bold truncate ${
+                          food ? 'text-[#12151D]' : 'text-[#C8294A]'
+                        }`}
+                      >
+                        {food ? food.name : `Non reconnu : ${line.foodName}`}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setReplacingId(isReplacing ? null : line.id)}
+                        className="text-[11px] font-bold text-[#2F86EB] hover:underline shrink-0 cursor-pointer"
+                      >
+                        {isReplacing ? 'Fermer' : food ? 'Changer' : 'Associer'}
+                      </button>
+                    </div>
                   </div>
-                </div>
-                {food && (
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span className="text-xs font-bold px-2.5 py-1 rounded-xl bg-[#E7F9F0] text-[#0E7A48] tabular">
-                      {formatQuantity(food, line.amount, line.unit)} ({Math.round(toGrams(food, line.amount, line.unit))} g)
-                    </span>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {food && (
+                      <>
+                        <input
+                          type="number"
+                          min="0"
+                          step={line.unit === 'piece' ? 0.5 : 10}
+                          value={line.amount}
+                          onChange={(e) => {
+                            const v = parseFloat(e.target.value);
+                            if (Number.isFinite(v) && v >= 0) updateLine(line.id, { amount: v });
+                          }}
+                          className="w-16 px-2 py-1 rounded-lg bg-[#F6F7FA] border border-black/[0.08] text-xs font-bold text-center tabular outline-none focus:border-[#FF5A26]"
+                        />
+                        {units.length > 1 ? (
+                          <Select<Unit>
+                            size="sm"
+                            ariaLabel="Unité"
+                            value={line.unit}
+                            onChange={(u) => updateLine(line.id, { unit: u })}
+                            options={units.map((u) => ({
+                              value: u,
+                              label: u === 'piece' ? 'pce' : u,
+                            }))}
+                            className="w-[62px]"
+                          />
+                        ) : (
+                          <span className="text-[11px] font-semibold text-[#767F90] w-8 text-center">
+                            {line.unit === 'piece' ? 'pce' : line.unit}
+                          </span>
+                        )}
+                        <span className="text-[10.5px] font-semibold text-[#0E7A48] bg-[#E7F9F0] px-2 py-1 rounded-lg tabular hidden sm:inline">
+                          {Math.round(toGrams(food, line.amount, line.unit))} g
+                        </span>
+                      </>
+                    )}
                     <button
                       type="button"
                       onClick={() => setParsed((p) => (p ? p.filter((x) => x.id !== line.id) : null))}
-                      className="text-[#98A0AE] hover:text-[#D9304F] cursor-pointer"
+                      className="w-7 h-7 rounded-lg hover:bg-[#FDECEF] text-[#98A0AE] hover:text-[#D9304F] flex items-center justify-center cursor-pointer"
+                      aria-label="Retirer la ligne"
                     >
                       <Trash2 size={14} />
                     </button>
+                  </div>
+                </div>
+
+                {isReplacing && (
+                  <div className="pt-2 border-t border-black/[0.06]">
+                    <FoodSearch
+                      autoFocus
+                      ctaLabel="Choisir"
+                      placeholder="Chercher ou créer cet aliment…"
+                      onSelect={(pickedLine, pickedFood) => {
+                        updateLine(line.id, {
+                          foodId: pickedFood.id,
+                          foodName: pickedFood.name,
+                          amount: line.amount > 0 ? line.amount : pickedLine.amount,
+                          unit: pickedLine.unit,
+                          confidence: 'high',
+                        });
+                        setReplacingId(null);
+                      }}
+                    />
                   </div>
                 )}
               </div>
@@ -951,6 +1264,6 @@ function OrderImportDrawer({
           })}
         </div>
       )}
-    </SlideOver>
+    </Modal>
   );
 }
