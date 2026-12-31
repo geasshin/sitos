@@ -7,7 +7,7 @@ import { rankRecipesByFridge, type RecipeCompatibility } from '../domain/recipes
 import { computeShoppingList, type AutoShoppingItem } from '../domain/shopping';
 import { computeStock, rescueItems, type StockItem } from '../domain/stock';
 import type { AppData, Food, ISODate } from '../domain/types';
-import { loadAppData, saveAllCollections, saveCollection, type CollectionName } from './storage';
+import { loadAppData, normalizeRecipe, saveAllCollections, saveCollection, type CollectionName } from './storage';
 
 export type NavTab = 'planning' | 'recipes' | 'fridge' | 'balance' | 'settings';
 
@@ -190,11 +190,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const importFullJson = useCallback(
     (next: AppData) => {
+      const normalized: AppData = {
+        ...next,
+        recipes: Array.isArray(next.recipes) ? next.recipes.map(normalizeRecipe) : [],
+      };
       setData((prev) => {
         setHistory((h) => [...h.slice(-29), prev]);
-        return next;
+        return normalized;
       });
-      saveAllCollections(next).catch(() => {});
+      saveAllCollections(normalized).catch(() => {});
       showToast('Sauvegarde importée avec succès', true);
     },
     [showToast],

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { DishStyle, FoodCategory } from '../domain/types';
 
 import dishPasta from '../assets/dishes/pasta.webp';
@@ -48,6 +48,10 @@ export function DishVisual({
   className?: string;
 }) {
   const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [coverUrl]);
 
   if (coverUrl && !imgFailed) {
     return (

@@ -1,4 +1,5 @@
 import rawStarterFoods from '../../starter/foods.json';
+import { EXTRA_FOODS } from './extraFoods';
 import type { Food, FoodCategory, StorageZone, Unit } from './types';
 
 interface RawStarterFood {
@@ -36,19 +37,32 @@ function normalizeStorage(s: string): StorageZone {
   return 'placard';
 }
 
-export const STARTER_FOODS: Food[] = (rawStarterFoods as RawStarterFood[]).map((raw) => ({
-  id: raw.id,
-  name: raw.name,
-  category: raw.category as FoodCategory,
-  unit: normalizeUnit(raw.unit),
-  piece: raw.piece,
-  gramsPerUnit: raw.gramsPerUnit,
-  pack: raw.pack,
-  per100: raw.per100,
-  storage: normalizeStorage(raw.storage),
-  shelfLifeDays: raw.shelfLifeDays || 14,
-  source: raw.source,
-}));
+const FISH_RE = /\b(saumon|cabillaud|thon|truite|sardine|maquereau|colin|lieu|merlu|dorade|bar|sole|flétan|fletan|espadon|crevette|gambas|crabe|homard|langoustine|moule|huître|huitre|calamar|poulpe|seiche|coquille saint|saint-jacques|anchois|hareng|pangasius|tilapia|morue|rouget|lotte|raie|sashimi|poisson)\b/i;
+
+const RAW_STARTER_MAPPED: Food[] = (rawStarterFoods as RawStarterFood[]).map((raw) => {
+  let category = raw.category as FoodCategory;
+  if (category === 'viandes & œufs' && FISH_RE.test(raw.name)) {
+    category = 'poissons';
+  }
+  return {
+    id: raw.id,
+    name: raw.name,
+    category,
+    unit: normalizeUnit(raw.unit),
+    piece: raw.piece,
+    gramsPerUnit: raw.gramsPerUnit,
+    pack: raw.pack,
+    per100: raw.per100,
+    storage: normalizeStorage(raw.storage),
+    shelfLifeDays: raw.shelfLifeDays || 14,
+    source: raw.source,
+  };
+});
+
+export const STARTER_FOODS: Food[] = (() => {
+  const existing = new Set(RAW_STARTER_MAPPED.map((f) => f.id));
+  return [...RAW_STARTER_MAPPED, ...EXTRA_FOODS.filter((f) => !existing.has(f.id))];
+})();
 
 export function buildFoodCatalog(customFoods: Food[]): { foods: Food[]; foodMap: Map<string, Food> } {
   const map = new Map<string, Food>();

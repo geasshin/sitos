@@ -17,6 +17,9 @@ exécuté quand `__TAURI_INTERNALS__` est présent.
 | Archive signée (`Sitos.app.tar.gz`) | `install_app_update` après clic explicite | GET HTTPS de l’archive du manifeste vérifié, puis contrôle de la signature minisign avant écriture et redémarrage | Oui, installation demandée |
 | Image externe personnalisée (`coverUrl`, optionnelle) | Webview si l’utilisateur renseigne une URL `https://` sur une fiche recette | GET HTTPS vers l’hôte de l’image. Les visuels livrés par Sitos sont 100 % locaux dans le bundle (`src/assets/dishes/*.webp` et SVG inline) | Optionnel, saisi par l’utilisateur |
 | `/api/data` | `src/state/storage.ts` uniquement hors Tauri (`npm run dev`) | Lecture/écriture locale sur le serveur Vite de développement | Développement seulement |
+| API Gemini (`https://generativelanguage.googleapis.com`) | `src-tauri/src/ai.rs` (opt-in, uniquement si l’utilisateur renseigne sa propre clé) | Contenu soumis volontairement (URL recette, texte ou image de ticket/recette) avec en-tête `x-goog-api-key` | Optionnel |
+| YouTube oEmbed / pages web recettes | `src-tauri/src/ai.rs` (opt-in lors d’un import par URL) | GET HTTPS vers des hôtes publics uniquement (adresses privées/locales refusées, taille bornée à 2 Mo) | Optionnel |
+| Open Food Facts (`https://world.openfoodfacts.org`) | `src-tauri/src/ai.rs` (opt-in au clic sur « Chercher sur Open Food Facts ») | Terme de recherche alimentaire saisi par l’utilisateur | Optionnel |
 
 ## 2. Politique de sécurité du contenu (CSP)
 
@@ -53,6 +56,7 @@ frame-src 'none'; frame-ancestors 'none'
 | `journal.json` | En-cas quotidiens et pesées | Personnelle (donnée de santé) |
 | `shopping.json` | Liste de courses (manuelle, récurrents, cochés) | Personnelle |
 | `settings.json` | Profil, objectifs, rythme, réglages et `schemaVersion: 2` | Personnelle |
+| `ai-secrets.json` | Clé API Gemini optionnelle et modèle choisi (permissions `0600`, exclue des exports JSON et jamais renvoyée en clair au front) | Sensible (secret local) |
 
 Emplacement : `~/Library/Application Support/com.aurelientrouble.sitos/data/`, avec 60 sauvegardes automatiques
 roulantes par collection dans `data/.sauvegardes/`. Les écritures utilisent un fichier temporaire unique puis un
@@ -73,6 +77,10 @@ Commandes exposées par `src-tauri/src/lib.rs` :
 | `open_data_folder` | Ouvre le dossier `data/` dans le Finder | Chemin fixe de l’app uniquement |
 | `check_for_app_update` | Interroge le manifeste `latest.json` | URL fixe dans `tauri.conf.json`, sans paramètre utilisateur |
 | `install_app_update` | Télécharge et installe la mise à jour vérifiée | Vérifie la correspondance de version et la signature minisign avant écriture |
+| `get_ai_config` / `save_ai_config` / `clear_ai_key` / `test_ai_connection` | Gère la clé Gemini optionnelle | Stockée dans `data/ai-secrets.json` (`0600`), jamais renvoyée en clair au front |
+| `gemini_extract_recipe` / `gemini_parse_receipt` | Analyse opt-in d’une recette (URL/texte/image) ou d’un ticket de caisse | Protection SSRF sur les URLs publiques, taille de réponse plafonnée à 2 Mo |
+| `search_open_food_facts` | Recherche opt-in sur Open Food Facts | Requête directe HTTPS depuis Rust, sans donnée personnelle |
+| `read_sylloge_recipes` | Import en lecture seule depuis la base locale de Sylloge | Copie temporaire avant ouverture `SQLITE_OPEN_READONLY` (ne verrouille ni ne modifie Sylloge) |
 
 Permissions accordées au webview (`src-tauri/capabilities/default.json`) :
 

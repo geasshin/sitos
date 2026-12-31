@@ -1,4 +1,6 @@
+mod ai;
 mod data;
+mod sylloge;
 mod updater;
 
 use tauri::Manager;
@@ -25,6 +27,14 @@ pub fn run() {
             data::open_data_folder,
             updater::check_for_app_update,
             updater::install_app_update,
+            ai::get_ai_config,
+            ai::save_ai_config,
+            ai::clear_ai_key,
+            ai::test_ai_connection,
+            ai::gemini_extract_recipe,
+            ai::gemini_parse_receipt,
+            ai::search_open_food_facts,
+            sylloge::read_sylloge_recipes,
         ])
         .run(tauri::generate_context!())
         .expect("impossible de lancer Sitos");

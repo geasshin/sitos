@@ -10,6 +10,15 @@ import { addBatchToPlan, moveSlot, updateBatch } from './plan';
 import { computeShoppingList, parseOrderText } from './shopping';
 import { analyzeWeights, evaluateDayBalance } from './balance';
 import { computeTargets } from './targets';
+import { searchFoods } from './foodSearch';
+import { normalizeText } from './text';
+import {
+  convertSyllogeRowsToRecipes,
+  matchReceiptItemsToOrderLines,
+  parseDurationMinutes,
+  parseIngredientLine,
+  splitStepsText,
+} from './recipeImport';
 
 const { foods, foodMap } = buildFoodCatalog([]);
 const TODAY = '2026-12-31';
@@ -232,5 +241,141 @@ describe('Liste de courses, parseur de commande, objectifs et poids', () => {
     const wt = analyzeWeights(demo.journal.weights);
     expect(wt.latestKg).toBe(74.0);
     expect(wt.weeklyDeltaKg).toBeLessThan(0);
+  });
+});
+
+describe('Catalogue enrichi, normalisation française & import Recettes / Sylloge / OCR', () => {
+  it('normalise les ligatures françaises (œ, æ) et retrouve les pluriels', () => {
+    expect(normalizeText('Œufs plein air')).toBe('oeufs plein air');
+    expect(normalizeText('Pâtes fraîche')).toBe('pates fraiche');
+
+    const oeufRes = searchFoods({ query: 'oeuf', foods });
+    expect(oeufRes.some((f) => f.id === 'oeuf')).toBe(true);
+
+    const courgetteRes = searchFoods({ query: 'courgettes', foods });
+    expect(courgetteRes.some((f) => f.id === 'courgette')).toBe(true);
+
+    const poireauRes = searchFoods({ query: 'poireaux', foods });
+    expect(poireauRes.some((f) => f.name.toLowerCase().includes('poireau'))).toBe(true);
+  });
+
+  it('inclut les nouveaux ingrédients culinaires et la catégorie poissons', () => {
+    expect(foods.some((f) => f.category === 'poissons')).toBe(true);
+    for (const q of ['saumon', 'tofu', 'gingembre', 'parmesan', 'coriandre']) {
+      const res = searchFoods({ query: q, foods });
+      expect(res.length, `Résultat attendu pour "${q}"`).toBeGreaterThan(0);
+    }
+  });
+
+  it('parse les lignes d’ingrédients françaises variées (kg, cl, c. à s., fractions)', () => {
+    const l1 = parseIngredientLine('1/2 citron', foods);
+    expect(l1.amount).toBeCloseTo(0.5, 2);
+    expect(l1.unit).toBe('piece');
+    expect(l1.matchedFood).not.toBeNull();
+
+    const l2 = parseIngredientLine("2 c. à s. d'huile d'olive", foods);
+    expect(l2.amount).toBe(30);
+    expect(l2.unit).toBe('ml');
+    expect(l2.matchedFood?.id).toBe('huile-olive');
+
+    const l3 = parseIngredientLine('20 cl de lait de coco', foods);
+    expect(l3.amount).toBe(200);
+    expect(l3.unit).toBe('ml');
+    expect(l3.matchedFood?.id).toBe('lait-coco');
+
+    const l4 = parseIngredientLine('1,5 kg de pommes de terre', foods);
+    expect(l4.amount).toBe(1500);
+    expect(l4.unit).toBe('g');
+  });
+
+  it('convertit les recettes Sylloge avec bons statuts, temps, étapes et déduplication', () => {
+    expect(parseDurationMinutes('20 min', '1h15')).toBe(95);
+    expect(splitStepsText('1. Couper les légumes\n2) Faire revenir\n- Servir chaud')).toEqual([
+      'Couper les légumes',
+      'Faire revenir',
+      'Servir chaud',
+    ]);
+
+    const converted = convertSyllogeRowsToRecipes(
+      [
+        {
+          id: 's1',
+          title: 'Ramen miso express',
+          creator: 'https://example.com/ramen',
+          status: 'maîtrisée',
+          isFavorite: true,
+          coverUrl: 'https://example.com/ramen.jpg',
+          personalNote: 'Ajouter un œuf mollet',
+          details: {
+            dish: 'Plat',
+            servings: '4 personnes',
+            prepTime: '15 min',
+            cookTime: '20 min',
+            ingredients: '200 g de nouilles ramen\n2 œufs\n1 c. à s. de pâte de miso',
+            steps: '1. Chauffer le bouillon\n2. Ajouter les nouilles',
+          },
+          createdAt: '2026-11-10T10:00:00Z',
+        },
+        {
+          id: 's2',
+          title: 'Salade fraîche',
+          creator: null,
+          status: 'à découvrir',
+          isFavorite: false,
+          coverUrl: null,
+          personalNote: null,
+          details: {
+            dish: 'Entrée',
+            servings: '2',
+            ingredients: '1 concombre\n100 g de feta',
+            steps: 'Couper\nMélanger',
+          },
+          createdAt: '2026-11-12T10:00:00Z',
+        },
+      ],
+      foods,
+      [
+        {
+          id: 'existing-1',
+          name: 'Salade fraîche',
+          dishType: 'Entrée',
+          status: 'validee',
+          favorite: false,
+          portions: 2,
+          fridgeDays: 2,
+          ingredients: [],
+          steps: [],
+          createdAt: TODAY,
+        },
+      ],
+      TODAY,
+      true,
+    );
+
+    expect(converted[0].recipe.status).toBe('validee');
+    expect(converted[0].recipe.portions).toBe(4);
+    expect(converted[0].recipe.prepMinutes).toBe(35);
+    expect(converted[0].recipe.favorite).toBe(true);
+    expect(converted[0].recipe.externalId).toBe('sylloge:s1');
+    expect(converted[0].recipe.ingredients).toHaveLength(3);
+    expect(converted[0].recipe.steps).toHaveLength(2);
+    expect(converted[0].duplicateOf).toBeUndefined();
+
+    expect(converted[1].recipe.status).toBe('a-tester');
+    expect(converted[1].duplicateOf).toBe('Salade fraîche');
+  });
+
+  it('associe les lignes OCR de ticket de caisse au catalogue', () => {
+    const lines = matchReceiptItemsToOrderLines(
+      [
+        { rawLabel: 'CRGTTE BIO VRAC', name: 'courgette', amount: 3, unit: 'piece' },
+        { rawLabel: 'SKYR NAT 4X100G', name: 'skyr nature', amount: 400, unit: 'g' },
+      ],
+      foods,
+    );
+    expect(lines).toHaveLength(2);
+    expect(lines[0].foodId).toBe('courgette');
+    expect(lines[1].foodId).toBe('skyr');
+    expect(lines[1].amount).toBe(400);
   });
 });
