@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect width="64" height="64" rx="16" fill="#FF5A26"/>
+  <!-- Crisp flat editorial white bowl + botanical leaf + golden sun dot -->
+  <path d="M14 33.5C14 43.7 22.1 51 32 51C41.9 51 50 43.7 50 33.5H14Z" fill="#FFFFFF"/>
+  <path d="M31 30.5C31 22.2 24.4 16 16.5 17C16.2 24.5 22.6 30.5 31 30.5Z" fill="#A7F3D0"/>
+  <path d="M33.5 30.5C33.5 21.5 40.4 15 48.2 16.4C48.5 24.3 42 30.5 33.5 30.5Z" fill="#34D399"/>
+  <circle cx="32" cy="24.5" r="5" fill="#FDE047"/>
+</svg>

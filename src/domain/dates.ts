@@ -1,83 +1,94 @@
 import type { ISODate } from './types';
 
-const DAY = 86_400_000;
+const pad2 = (n: number) => String(n).padStart(2, '0');
 
-function toUTC(d: ISODate): number {
-  const [y, m, day] = d.split('-').map(Number);
-  return Date.UTC(y, m - 1, day);
+export function toISODate(date: Date): ISODate {
+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
 }
 
-function fromUTC(ms: number): ISODate {
-  return new Date(ms).toISOString().slice(0, 10);
+export function todayISO(): ISODate {
+  return toISODate(new Date());
 }
 
-export function addDays(d: ISODate, n: number): ISODate {
-  return fromUTC(toUTC(d) + n * DAY);
+export function parseISO(iso: ISODate): Date {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, (m || 1) - 1, d || 1, 12, 0, 0, 0);
 }
 
-/** b − a, en jours. */
+export function addDays(iso: ISODate, days: number): ISODate {
+  const dt = parseISO(iso);
+  dt.setDate(dt.getDate() + days);
+  return toISODate(dt);
+}
+
 export function diffDays(a: ISODate, b: ISODate): number {
-  return Math.round((toUTC(b) - toUTC(a)) / DAY);
+  const ms = parseISO(a).getTime() - parseISO(b).getTime();
+  return Math.round(ms / 86_400_000);
 }
 
-export function todayISO(now = new Date()): ISODate {
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+/** Renvoie le lundi de la semaine contenant `iso`. */
+export function startOfWeek(iso: ISODate): ISODate {
+  const dt = parseISO(iso);
+  const dow = dt.getDay(); // 0 = dimanche, 1 = lundi
+  const offset = dow === 0 ? -6 : 1 - dow;
+  dt.setDate(dt.getDate() + offset);
+  return toISODate(dt);
 }
 
-/** 0 = lundi … 6 = dimanche */
-export function weekday(d: ISODate): number {
-  return (new Date(toUTC(d)).getUTCDay() + 6) % 7;
+/** Renvoie les 7 dates ISO d'une semaine (lundi → dimanche). */
+export function weekDays(weekStart: ISODate): ISODate[] {
+  return Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
 }
 
-export function startOfWeek(d: ISODate): ISODate {
-  return addDays(d, -weekday(d));
+export function isoWeekNumber(iso: ISODate): number {
+  const d = parseISO(iso);
+  const dayNum = d.getDay() || 7;
+  d.setDate(d.getDate() + 4 - dayNum);
+  const yearStart = new Date(d.getFullYear(), 0, 1);
+  return Math.ceil(((d.getTime() - yearStart.getTime()) / 86_400_000 + 1) / 7);
 }
 
-export function startOfMonth(d: ISODate): ISODate {
-  return `${d.slice(0, 7)}-01`;
+const SHORT_DAYS = ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam'];
+const FULL_DAYS = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
+const SHORT_MONTHS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+const FULL_MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+
+export function dayShortLabel(iso: ISODate): string {
+  return SHORT_DAYS[parseISO(iso).getDay()];
 }
 
-export function addMonths(d: ISODate, n: number): ISODate {
-  const [y, m, day] = d.split('-').map(Number);
-  const total = y * 12 + m - 1 + n;
-  const ny = Math.floor(total / 12);
-  const nm = (total % 12 + 12) % 12 + 1;
-  const lastDay = new Date(Date.UTC(ny, nm, 0)).getUTCDate();
-  return `${ny}-${String(nm).padStart(2, '0')}-${String(Math.min(day, lastDay)).padStart(2, '0')}`;
+export function dayFullLabel(iso: ISODate): string {
+  return FULL_DAYS[parseISO(iso).getDay()];
 }
 
-export function range(from: ISODate, to: ISODate): ISODate[] {
-  const out: ISODate[] = [];
-  for (let d = from; d <= to; d = addDays(d, 1)) out.push(d);
-  return out;
+export function dayNumber(iso: ISODate): number {
+  return parseISO(iso).getDate();
 }
 
-const fmt = (opts: Intl.DateTimeFormatOptions) =>
-  new Intl.DateTimeFormat('fr-FR', { ...opts, timeZone: 'UTC' });
+export function formatShortDate(iso: ISODate): string {
+  const d = parseISO(iso);
+  return `${d.getDate()} ${SHORT_MONTHS[d.getMonth()]}`;
+}
 
-const longFmt = fmt({ weekday: 'long', day: 'numeric', month: 'long' });
-const shortFmt = fmt({ weekday: 'short', day: 'numeric', month: 'short' });
-const dayMonthFmt = fmt({ day: 'numeric', month: 'short' });
-const weekdayFmt = fmt({ weekday: 'long' });
-const monthFmt = fmt({ month: 'long', year: 'numeric' });
+export function formatFullDate(iso: ISODate): string {
+  const d = parseISO(iso);
+  return `${FULL_DAYS[d.getDay()]} ${d.getDate()} ${FULL_MONTHS[d.getMonth()]}`;
+}
 
-export const formatLong = (d: ISODate) => longFmt.format(toUTC(d));
-export const formatShort = (d: ISODate) => shortFmt.format(toUTC(d)).replace(/\./g, '');
-export const formatDayMonth = (d: ISODate) => dayMonthFmt.format(toUTC(d)).replace(/\./g, '');
-export const formatWeekday = (d: ISODate) => weekdayFmt.format(toUTC(d));
-export const formatMonth = (d: ISODate) => monthFmt.format(toUTC(d));
-/** « 16/11/26 » : la date courte des en-têtes. */
-export const formatNumeric = (d: ISODate) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(2, 4)}`;
+export function formatWeekRange(weekStart: ISODate): string {
+  const end = addDays(weekStart, 6);
+  const a = parseISO(weekStart);
+  const b = parseISO(end);
+  if (a.getMonth() === b.getMonth()) {
+    return `${a.getDate()} – ${b.getDate()} ${FULL_MONTHS[b.getMonth()]}`;
+  }
+  return `${a.getDate()} ${SHORT_MONTHS[a.getMonth()]} – ${b.getDate()} ${SHORT_MONTHS[b.getMonth()]}`;
+}
 
-/** « aujourd'hui », « demain », « dans 3 j », « il y a 2 j » */
-export function relative(from: ISODate, to: ISODate): string {
-  const n = diffDays(from, to);
-  if (n === 0) return "aujourd'hui";
-  if (n === 1) return 'demain';
-  if (n === -1) return 'hier';
-  if (n > 1) return `dans ${n} j`;
-  return `il y a ${-n} j`;
+export function relativeDayLabel(iso: ISODate, today: ISODate): string {
+  const delta = diffDays(iso, today);
+  if (delta === 0) return 'Aujourd’hui';
+  if (delta === 1) return 'Demain';
+  if (delta === -1) return 'Hier';
+  return formatFullDate(iso);
 }

@@ -14,13 +14,7 @@ use tauri::{AppHandle, Manager};
 use tauri_plugin_opener::OpenerExt;
 
 pub const COLLECTIONS: [&str; 7] = [
-    "foods",
-    "stock",
-    "recipes",
-    "plan",
-    "journal",
-    "settings",
-    "snackIdeas",
+    "foods", "stock", "recipes", "plan", "journal", "shopping", "settings",
 ];
 const KEEP_BACKUPS: usize = 60;
 

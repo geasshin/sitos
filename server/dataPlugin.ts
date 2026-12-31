@@ -9,7 +9,7 @@ import type { Plugin } from 'vite';
  * Avant chaque écriture, la version précédente part dans data/.sauvegardes/
  * (les 60 plus récentes par fichier sont gardées). Rien ne sort de la machine.
  */
-const FILES = ['foods', 'stock', 'recipes', 'plan', 'journal', 'settings', 'snackIdeas'] as const;
+const FILES = ['foods', 'stock', 'recipes', 'plan', 'journal', 'shopping', 'settings'] as const;
 type Collection = (typeof FILES)[number];
 const KEEP_BACKUPS = 60;
 
@@ -137,13 +137,20 @@ export function dataPlugin(dataDir: string): Plugin {
     await backupFile(dataDir, name, false);
   }
 
+  const writeQueues = new Map<string, Promise<void>>();
+
   async function write(name: string, value: unknown) {
-    const file = path.join(dataDir, `${name}.json`);
-    const tmp = `${file}.tmp`;
-    await fs.mkdir(dataDir, { recursive: true });
-    await backup(name);
-    await fs.writeFile(tmp, JSON.stringify(value, null, 2) + '\n', 'utf8');
-    await fs.rename(tmp, file);
+    const prev = writeQueues.get(name) ?? Promise.resolve();
+    const job = prev.catch(() => {}).then(async () => {
+      const file = path.join(dataDir, `${name}.json`);
+      const tmp = `${file}.${Date.now()}-${Math.random().toString(36).slice(2, 7)}.tmp`;
+      await fs.mkdir(dataDir, { recursive: true });
+      await backup(name);
+      await fs.writeFile(tmp, JSON.stringify(value, null, 2) + '\n', 'utf8');
+      await fs.rename(tmp, file);
+    });
+    writeQueues.set(name, job);
+    await job;
   }
 
   async function readBody(req: import('node:http').IncomingMessage): Promise<unknown> {
