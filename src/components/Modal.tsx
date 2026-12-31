@@ -2,8 +2,7 @@ import React, { useEffect } from 'react';
 import { X } from 'lucide-react';
 
 /**
- * Fenêtre modale centrale Tactile Pop macOS (fiches recettes, éditeur,
- * imports IA & Sylloge, tickets de caisse).
+ * Fenêtre modale centrale Tactile Pop macOS (sheet arrondie iOS sur mobile).
  */
 export function Modal({
   open,
@@ -13,7 +12,7 @@ export function Modal({
   headerExtra,
   width = 'max-w-[740px]',
   footer,
-  bodyClassName = 'px-6 py-5 space-y-5',
+  bodyClassName = 'px-4 sm:px-6 py-4 sm:py-5 space-y-4 sm:space-y-5',
   children,
 }: {
   open: boolean;
@@ -42,7 +41,7 @@ export function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-[#14171F]/28 backdrop-blur-[3px] animate-fade-in"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-6 bg-[#14171F]/28 backdrop-blur-[3px] animate-fade-in"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -51,30 +50,35 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={`relative w-full ${width} max-h-[88vh] rounded-[26px] bg-[#F8F9FB] border border-black/[0.08] shadow-[0_28px_72px_-16px_rgba(15,23,42,0.32)] flex flex-col overflow-hidden animate-pop-up`}
+        className={`relative w-full ${width} max-h-[93dvh] sm:max-h-[88dvh] rounded-t-[28px] sm:rounded-[26px] bg-[#F8F9FB] border-t sm:border border-black/[0.08] shadow-[0_28px_72px_-16px_rgba(15,23,42,0.32)] flex flex-col overflow-hidden mobile-sheet-anim desktop-pop-up`}
       >
-        <header className="px-6 py-4 bg-white/95 backdrop-blur-md border-b border-black/[0.06] flex items-center justify-between gap-3 shrink-0">
+        {/* Poignée visuelle iOS sur mobile */}
+        <div className="sm:hidden flex justify-center pt-2.5 pb-1 bg-white/95 shrink-0">
+          <span className="w-10 h-1 rounded-full bg-black/[0.15]" />
+        </div>
+
+        <header className="px-4 sm:px-6 pt-2 pb-3 sm:py-4 bg-white/95 backdrop-blur-md border-b border-black/[0.06] flex items-center justify-between gap-2.5 shrink-0">
           <div className="min-w-0 flex-1">
-            <h2 className="font-display text-lg font-bold tracking-tight text-[#12151D] truncate">
+            <h2 className="font-display text-[17px] sm:text-lg font-bold tracking-tight text-[#12151D] truncate">
               {title}
             </h2>
-            {subtitle && <p className="text-xs text-[#646B7A] mt-0.5 truncate">{subtitle}</p>}
+            {subtitle && <p className="text-[11.5px] sm:text-xs text-[#646B7A] mt-0.5 truncate">{subtitle}</p>}
           </div>
-          {headerExtra && <div className="shrink-0">{headerExtra}</div>}
+          {headerExtra && <div className="shrink-0 flex items-center gap-1.5">{headerExtra}</div>}
           <button
             type="button"
             onClick={onClose}
             aria-label="Fermer"
-            className="w-8 h-8 rounded-full bg-black/[0.04] hover:bg-black/[0.08] text-[#5A6170] flex items-center justify-center transition-colors shrink-0 cursor-pointer"
+            className="w-9 h-9 sm:w-8 sm:h-8 rounded-full bg-black/[0.05] hover:bg-black/[0.09] active:scale-95 text-[#5A6170] flex items-center justify-center transition-all shrink-0 cursor-pointer"
           >
-            <X size={16} />
+            <X size={17} />
           </button>
         </header>
 
-        <div className={`flex-1 overflow-y-auto ${bodyClassName}`}>{children}</div>
+        <div className={`flex-1 overflow-y-auto overflow-x-clip ${bodyClassName}`}>{children}</div>
 
         {footer && (
-          <footer className="px-6 py-3.5 bg-white/95 backdrop-blur-md border-t border-black/[0.06] flex flex-wrap items-center justify-between gap-3 shrink-0">
+          <footer className="px-4 sm:px-6 pt-3 pb-[max(0.875rem,env(safe-area-inset-bottom))] sm:py-3.5 bg-white/95 backdrop-blur-md border-t border-black/[0.06] flex flex-wrap items-center justify-between gap-2.5 shrink-0">
             {footer}
           </footer>
         )}

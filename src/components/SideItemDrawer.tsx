@@ -101,7 +101,7 @@ export function SideItemDrawer({
               return (
                 <div
                   key={s.id}
-                  className="p-3 rounded-2xl bg-white border border-black/[0.07] flex items-center justify-between gap-3"
+                  className="p-3 rounded-2xl bg-white border border-black/[0.07] flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 sm:gap-3"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     {food && <FoodChipVisual category={food.category} foodId={food.id} size={38} />}
@@ -124,16 +124,16 @@ export function SideItemDrawer({
                         const v = parseFloat(e.target.value);
                         if (v > 0) updateSideAmount(s.id, v, s.unit);
                       }}
-                      className="w-16 px-2 py-1 rounded-lg bg-[#F6F7FA] border border-black/[0.08] text-xs font-bold text-right tabular outline-none focus:border-[#FF5C28]"
+                      className="w-16 px-2 py-1.5 sm:py-1 rounded-lg bg-[#F6F7FA] border border-black/[0.08] text-xs font-bold text-right tabular outline-none focus:border-[#FF5C28]"
                     />
-                    <span className="text-xs font-semibold text-[#646B7A] w-10">
+                    <span className="text-xs font-semibold text-[#646B7A] w-8">
                       {s.unit === 'piece' ? 'pce' : s.unit}
                     </span>
                     <button
                       type="button"
                       onClick={() => removeSide(s.id)}
                       aria-label="Supprimer"
-                      className="w-7 h-7 rounded-lg hover:bg-[#FDECEF] text-[#8F96A4] hover:text-[#D9304F] flex items-center justify-center cursor-pointer"
+                      className="w-9 h-9 sm:w-7 sm:h-7 rounded-xl sm:rounded-lg hover:bg-[#FDECEF] text-[#8F96A4] hover:text-[#D9304F] flex items-center justify-center cursor-pointer"
                     >
                       <Trash2 size={14} />
                     </button>
@@ -151,25 +151,32 @@ export function SideItemDrawer({
           <h3 className="text-xs font-bold uppercase tracking-wider text-[#8F96A4]">
             Suggestions pour équilibrer la journée
           </h3>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             {suggestions.map((sug) => (
               <button
                 key={sug.food.id}
                 type="button"
                 onClick={() => addSide({ foodId: sug.food.id, amount: sug.amount, unit: sug.unit })}
-                className="p-3 rounded-2xl bg-white border border-black/[0.07] hover:border-[#FF5C28]/40 hover:shadow-sm text-left transition-all cursor-pointer group"
+                className="p-3 rounded-2xl bg-white border border-black/[0.07] hover:border-[#FF5C28]/40 hover:shadow-sm text-left transition-all cursor-pointer group flex sm:block items-center justify-between gap-3"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <FoodChipVisual category={sug.food.category} foodId={sug.food.id} size={36} />
-                  <span className="w-6 h-6 rounded-full bg-[#FFF0EA] text-[#FF5C28] flex items-center justify-center group-hover:scale-110 transition-transform">
-                    <Plus size={13} />
-                  </span>
+                <div className="flex sm:block items-center gap-3 min-w-0 flex-1">
+                  <div className="sm:flex sm:items-center sm:justify-between sm:gap-2 shrink-0">
+                    <FoodChipVisual category={sug.food.category} foodId={sug.food.id} size={38} />
+                    <span className="hidden sm:flex w-6 h-6 rounded-full bg-[#FFF0EA] text-[#FF5C28] items-center justify-center group-hover:scale-110 transition-transform">
+                      <Plus size={13} />
+                    </span>
+                  </div>
+                  <div className="min-w-0 sm:mt-2">
+                    <div className="text-[13px] font-bold text-[#14171F] truncate">{sug.food.name}</div>
+                    <div className="text-[11px] text-[#7D8594] tabular">
+                      {formatQuantity(sug.food, sug.amount, sug.unit)} · {sug.kcal} kcal
+                    </div>
+                    <div className="text-[11px] font-semibold text-[#18B26B] mt-0.5">{sug.reason}</div>
+                  </div>
                 </div>
-                <div className="text-[13px] font-bold text-[#14171F] mt-2 truncate">{sug.food.name}</div>
-                <div className="text-[11px] text-[#7D8594] tabular">
-                  {formatQuantity(sug.food, sug.amount, sug.unit)} · {sug.kcal} kcal
-                </div>
-                <div className="text-[11px] font-semibold text-[#18B26B] mt-1">{sug.reason}</div>
+                <span className="sm:hidden w-9 h-9 rounded-full bg-[#FFF0EA] text-[#FF5C28] flex items-center justify-center shrink-0">
+                  <Plus size={16} />
+                </span>
               </button>
             ))}
           </div>

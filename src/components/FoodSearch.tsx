@@ -279,6 +279,8 @@ export function FoodSearch({
     );
   }
 
+  const shouldAutoFocus = autoFocus && typeof window !== 'undefined' && window.innerWidth >= 640;
+
   return (
     <div className="space-y-2.5">
       {/* Search bar */}
@@ -287,7 +289,7 @@ export function FoodSearch({
         <input
           type="text"
           value={query}
-          autoFocus={autoFocus}
+          autoFocus={shouldAutoFocus}
           onChange={(e) => {
             setQuery(e.target.value);
             if (picked) setPicked(null);
@@ -316,13 +318,13 @@ export function FoodSearch({
 
       {/* Category pills */}
       {!picked && (
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
           {CATEGORY_FILTER_OPTIONS.map((cat) => (
             <button
               key={cat}
               type="button"
               onClick={() => setCategory(cat)}
-              className={`px-2.5 py-1 rounded-full text-[11px] font-bold whitespace-nowrap transition-all cursor-pointer shrink-0 ${
+              className={`px-3 py-1.5 sm:px-2.5 sm:py-1 rounded-full text-[11.5px] sm:text-[11px] font-bold whitespace-nowrap transition-all cursor-pointer shrink-0 ${
                 category === cat
                   ? 'bg-[#12151D] text-white'
                   : 'bg-white border border-black/[0.07] text-[#5E6676] hover:border-black/[0.16]'
@@ -394,7 +396,7 @@ export function FoodSearch({
               type="button"
               onClick={handleConfirm}
               disabled={parsedAmount <= 0}
-              className="ml-auto px-4 py-2 rounded-xl bg-[#FF5C28] hover:bg-[#EA4B19] disabled:opacity-40 text-white text-xs font-bold flex items-center gap-1.5 tactile-btn cursor-pointer"
+              className="w-full sm:w-auto sm:ml-auto justify-center px-4 py-2.5 sm:py-2 rounded-xl bg-[#FF5C28] hover:bg-[#EA4B19] disabled:opacity-40 text-white text-xs font-bold flex items-center gap-1.5 tactile-btn cursor-pointer"
             >
               <Check size={14} />
               {ctaLabel}
@@ -402,13 +404,13 @@ export function FoodSearch({
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-black/[0.06]">
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 flex-wrap">
               {(unit === 'piece' ? [0.5, 1, 2] : [50, 80, 100, 150, 200]).map((q) => (
                 <button
                   key={q}
                   type="button"
                   onClick={() => setAmount(String(q))}
-                  className="px-2 py-0.5 rounded-full bg-[#F3F4F8] hover:bg-[#E7E9F0] text-[11px] font-semibold text-[#4B5262] tabular cursor-pointer"
+                  className="px-2.5 py-1 sm:px-2 sm:py-0.5 rounded-full bg-[#F3F4F8] hover:bg-[#E7E9F0] text-[11.5px] sm:text-[11px] font-semibold text-[#4B5262] tabular cursor-pointer"
                 >
                   {q} {unit === 'piece' ? '×' : unit}
                 </button>
@@ -437,32 +439,32 @@ export function FoodSearch({
                 key={food.id}
                 type="button"
                 onClick={() => pickFood(food)}
-                className="w-full px-3.5 py-2 flex items-center justify-between gap-2.5 hover:bg-[#F7F8FB] transition-colors text-left cursor-pointer group"
+                className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2.5 hover:bg-[#F7F8FB] active:bg-[#F0F2F6] transition-colors text-left cursor-pointer group"
               >
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <FoodChipVisual category={food.category} foodId={food.id} size={32} />
+                  <FoodChipVisual category={food.category} foodId={food.id} size={34} />
                   <div className="min-w-0">
                     <div className="text-[13px] font-semibold text-[#14171F] truncate">{food.name}</div>
-                    <div className="text-[10.5px] text-[#8F96A4] tabular">
+                    <div className="text-[11px] text-[#8F96A4] tabular truncate">
                       {Math.round(food.per100.kcal)} kcal · {formatNumber(food.per100.protein, 1)} g prot.
-                      {st ? ` · en stock (${formatGramsSmart(food, st.grams)})` : ''}
+                      {quickAdd && st ? ` · en stock (${formatGramsSmart(food, st.grams)})` : ''}
                     </div>
                   </div>
                 </div>
                 {quickAdd ? (
                   <span
-                    className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 transition-all ${
+                    className={`w-9 h-9 sm:w-7 sm:h-7 rounded-xl flex items-center justify-center shrink-0 transition-all ${
                       alreadyAdded
                         ? 'bg-[#E7F9F0] text-[#0E7A48] group-hover:bg-[#FF5A26] group-hover:text-white'
                         : 'bg-[#FFF0EA] text-[#FF5A26] group-hover:bg-[#FF5A26] group-hover:text-white'
                     }`}
                     aria-hidden="true"
                   >
-                    {alreadyAdded ? <Check size={13} strokeWidth={2.8} /> : <Plus size={14} strokeWidth={2.6} />}
+                    {alreadyAdded ? <Check size={14} strokeWidth={2.8} /> : <Plus size={15} strokeWidth={2.6} />}
                   </span>
                 ) : st ? (
-                  <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[#E7F9F0] text-[#0E7A48] shrink-0 tabular">
-                    En stock · {formatGramsSmart(food, st.grams)}
+                  <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-[#E7F9F0] text-[#0E7A48] shrink-0 tabular">
+                    {formatGramsSmart(food, st.grams)}
                   </span>
                 ) : (
                   <span className="text-[11px] font-medium text-[#98A0AE] shrink-0">{food.category}</span>

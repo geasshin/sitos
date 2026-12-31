@@ -99,7 +99,7 @@ export function AuthForm({
             setError(null);
             setInfo(null);
           }}
-          className={`py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+          className={`py-2.5 sm:py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
             mode === 'login' ? 'bg-white text-[#12151D] shadow-xs' : 'text-[#646C7D]'
           }`}
         >
@@ -112,7 +112,7 @@ export function AuthForm({
             setError(null);
             setInfo(null);
           }}
-          className={`py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+          className={`py-2.5 sm:py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
             mode === 'signup' ? 'bg-white text-[#12151D] shadow-xs' : 'text-[#646C7D]'
           }`}
         >
@@ -182,7 +182,7 @@ export function AuthForm({
         <button
           type="submit"
           disabled={busy}
-          className="btn-primary w-full py-2.5 rounded-xl text-sm font-bold flex items-center justify-center gap-2 disabled:opacity-60 tactile-btn cursor-pointer"
+          className="btn-primary w-full py-3 sm:py-2.5 rounded-xl text-sm font-bold flex items-center justify-center gap-2 disabled:opacity-60 tactile-btn cursor-pointer"
         >
           {busy ? (
             <Loader2 size={16} className="animate-spin" />
@@ -207,7 +207,7 @@ export function AuthForm({
             type="button"
             disabled={busy}
             onClick={() => void handleGoogle()}
-            className="btn-secondary w-full py-2.5 rounded-xl text-sm font-bold text-[#12151D] flex items-center justify-center gap-2.5 disabled:opacity-60 tactile-btn cursor-pointer"
+            className="btn-secondary w-full py-3 sm:py-2.5 rounded-xl text-sm font-bold text-[#12151D] flex items-center justify-center gap-2.5 disabled:opacity-60 tactile-btn cursor-pointer"
           >
             <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
               <path
@@ -244,7 +244,7 @@ export function AuthForm({
 
 export function AuthScreen() {
   return (
-    <div className="min-h-[100dvh] w-screen bg-[#F5F6F9] flex flex-col items-center justify-center px-5 py-8">
+    <div className="min-h-[100dvh] w-screen bg-[#F5F6F9] flex flex-col items-center justify-center px-5 pt-[max(2rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))]">
       <div className="w-full max-w-[420px] space-y-6">
         <div className="flex flex-col items-center text-center space-y-3">
           <div className="rounded-[18px] shadow-[0_10px_28px_-8px_rgba(255,90,38,0.45)]">

@@ -171,20 +171,20 @@ export function MealPlannerDrawer({
 
   const PortionPicker = (
     <div className="p-3.5 rounded-2xl bg-white border border-black/[0.07] space-y-3">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
         <div>
-          <div className="text-xs font-bold text-[#14171F]">Combien de portions pour cette fournée ?</div>
+          <div className="text-xs font-bold text-[#14171F]">Portions pour cette fournée</div>
           <div className="text-[11px] text-[#7D8594]">
-            Les quantités couvrent la fournée entière ; le stock est déduit 1 seule fois.
+            Le stock est déduit 1 seule fois pour toute la fournée.
           </div>
         </div>
-        <div className="flex items-center gap-1 bg-[#F1F3F7] p-1 rounded-xl">
+        <div className="mac-well w-full sm:w-auto grid grid-cols-4 sm:flex items-center gap-1 p-1 rounded-xl shrink-0">
           {[1, 2, 3, 4].map((p) => (
             <button
               key={p}
               type="button"
               onClick={() => updatePortions(p)}
-              className={`w-8 h-7 rounded-lg text-xs font-bold transition-all cursor-pointer tabular ${
+              className={`h-9 sm:w-8 sm:h-7 rounded-lg text-xs font-bold transition-all cursor-pointer tabular ${
                 portions === p ? 'bg-white text-[#14171F] shadow-sm' : 'text-[#646B7A] hover:text-[#14171F]'
               }`}
             >
@@ -195,11 +195,11 @@ export function MealPlannerDrawer({
       </div>
 
       {portions > 1 && (
-        <div className="pt-2 border-t border-black/[0.05] space-y-1.5">
+        <div className="pt-2.5 border-t border-black/[0.05] space-y-2">
           <div className="text-[11px] font-semibold text-[#646B7A]">
-            Placer les {portions - 1} reste{portions > 2 ? 's' : ''} sur :
+            Placer {portions - 1 === 1 ? 'le reste' : `les ${portions - 1} restes`} sur :
           </div>
-          <div className="flex items-center gap-1.5 flex-wrap">
+          <div className="grid grid-cols-5 sm:flex items-center gap-1.5">
             {[1, 2, 3, 4, 5].map((off) => {
               const d = addDays(target.date, off);
               const active = extraDayOffsets.includes(off);
@@ -209,14 +209,19 @@ export function MealPlannerDrawer({
                   key={off}
                   type="button"
                   onClick={() => toggleOffset(off)}
-                  className={`px-2.5 py-1 rounded-xl text-[11.5px] font-semibold transition-all cursor-pointer tabular ${
+                  title={busy ? 'Déjà occupé' : undefined}
+                  className={`relative py-2 sm:py-1.5 px-1.5 sm:px-2.5 rounded-xl text-[11px] sm:text-[11.5px] font-bold transition-all cursor-pointer tabular flex items-center justify-center gap-1 ${
                     active
                       ? 'bg-[#22B573] text-white shadow-sm'
                       : 'bg-[#F4F5F8] text-[#5A6170] hover:bg-[#EAECEF]'
                   }`}
                 >
-                  {dayShortLabel(d)} {dayNumber(d)}
-                  {busy && !active ? ' · occupé' : ''}
+                  <span>
+                    {dayShortLabel(d).slice(0, 3)} {dayNumber(d)}
+                  </span>
+                  {busy && !active && (
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#F59E0B] shrink-0" />
+                  )}
                 </button>
               );
             })}
@@ -234,11 +239,13 @@ export function MealPlannerDrawer({
       subtitle={formatFullDate(target.date)}
       width="max-w-[560px]"
       footer={
-        <>
+        <div className="w-full flex items-center justify-between gap-2.5">
           <button
             type="button"
             onClick={handleMarkOut}
-            className="px-3.5 py-2 rounded-xl bg-[#F2F4F8] hover:bg-[#E7EAF0] text-xs font-semibold text-[#4B5262] flex items-center gap-1.5 cursor-pointer"
+            className={`${
+              mode === 'leftover' || (mode === 'recipes' && !selectedRecipe) ? 'w-full sm:w-auto' : ''
+            } justify-center px-3.5 py-2.5 rounded-xl bg-[#F2F4F8] hover:bg-[#E7EAF0] text-xs font-bold text-[#4B5262] flex items-center gap-1.5 cursor-pointer`}
           >
             <UtensilsCrossed size={14} />
             Repas pris dehors
@@ -247,10 +254,10 @@ export function MealPlannerDrawer({
             <button
               type="button"
               onClick={() => handlePlanRecipe(selectedRecipe)}
-              className="px-5 py-2.5 rounded-xl bg-[#FF5C28] hover:bg-[#EA4B19] text-white text-xs font-bold flex items-center gap-1.5 shadow-[0_6px_16px_-4px_rgba(255,92,40,0.45)] tactile-btn cursor-pointer"
+              className="flex-1 sm:flex-none justify-center px-5 py-2.5 rounded-xl bg-[#FF5C28] hover:bg-[#EA4B19] text-white text-xs font-bold flex items-center gap-1.5 shadow-[0_6px_16px_-4px_rgba(255,92,40,0.45)] tactile-btn cursor-pointer"
             >
               <Check size={15} />
-              Planifier ({portions} portion{portions > 1 ? 's' : ''})
+              Planifier ({portions} p.)
             </button>
           )}
           {mode === 'custom' && (
@@ -258,19 +265,19 @@ export function MealPlannerDrawer({
               type="button"
               onClick={handlePlanCustom}
               disabled={!customTitle.trim() && customIngredients.length === 0}
-              className="px-5 py-2.5 rounded-xl bg-[#FF5C28] hover:bg-[#EA4B19] disabled:opacity-40 text-white text-xs font-bold flex items-center gap-1.5 shadow-[0_6px_16px_-4px_rgba(255,92,40,0.45)] tactile-btn cursor-pointer"
+              className="flex-1 sm:flex-none justify-center px-5 py-2.5 rounded-xl bg-[#FF5C28] hover:bg-[#EA4B19] disabled:opacity-40 text-white text-xs font-bold flex items-center gap-1.5 shadow-[0_6px_16px_-4px_rgba(255,92,40,0.45)] tactile-btn cursor-pointer"
             >
               <Check size={15} />
-              Ajouter au planning
+              Ajouter
             </button>
           )}
-        </>
+        </div>
       }
     >
       {/* Mode selector */}
-      <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-[#ECEEF2]">
+      <div className="mac-well grid grid-cols-3 gap-1 p-1 rounded-2xl">
         {[
-          { id: 'recipes' as const, label: 'Mes recettes' },
+          { id: 'recipes' as const, label: 'Recettes' },
           { id: 'custom' as const, label: 'Plat maison' },
           { id: 'leftover' as const, label: `Reste (${leftovers.length})` },
         ].map((t) => (
@@ -278,7 +285,7 @@ export function MealPlannerDrawer({
             key={t.id}
             type="button"
             onClick={() => setMode(t.id)}
-            className={`py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            className={`py-2.5 sm:py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
               mode === t.id
                 ? 'bg-white text-[#14171F] shadow-sm'
                 : 'text-[#646B7A] hover:text-[#14171F]'
@@ -315,15 +322,15 @@ export function MealPlannerDrawer({
                   key={r.id}
                   onClick={() => setSelectedRecipe(r)}
                   onDoubleClick={() => handlePlanRecipe(r)}
-                  className={`p-3 rounded-2xl border transition-all cursor-pointer flex items-center justify-between gap-3 ${
+                  className={`p-3 rounded-2xl border transition-all cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 ${
                     isSelected
                       ? 'bg-[#FFF7F4] border-[#FF5C28] shadow-[0_6px_18px_-8px_rgba(255,92,40,0.3)]'
                       : 'bg-white border-black/[0.07] hover:border-black/[0.15]'
                   }`}
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <DishVisual style={r.dishStyle} coverUrl={r.coverUrl} size={58} />
-                    <div className="min-w-0">
+                    <DishVisual style={r.dishStyle} coverUrl={r.coverUrl} size={56} />
+                    <div className="min-w-0 flex-1">
                       <div className="text-[14px] font-bold text-[#14171F] truncate">{r.name}</div>
                       <div className="flex flex-wrap items-center gap-1.5 mt-1">
                         {item.ready ? (
@@ -341,22 +348,24 @@ export function MealPlannerDrawer({
                         )}
                         {item.rescuesCount > 0 && (
                           <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#FFF0EC] text-[#C93B1E] flex items-center gap-1">
-                            <Clock size={10} /> Utilise {item.rescuesCount} produit{item.rescuesCount > 1 ? 's' : ''} à finir
+                            <Clock size={10} /> {item.rescuesCount} à finir
                           </span>
                         )}
                       </div>
                     </div>
                   </div>
-                  <div className="text-right shrink-0">
-                    <div className="text-xs font-bold text-[#14171F] tabular">{Math.round(perPortion.kcal)} kcal</div>
-                    <div className="text-[11px] text-[#7D8594] tabular">{Math.round(perPortion.protein)} g prot.</div>
+                  <div className="flex sm:flex-col items-center sm:items-end justify-between gap-2 pl-[68px] sm:pl-0 shrink-0">
+                    <div className="flex sm:block items-baseline gap-2 text-left sm:text-right">
+                      <div className="text-xs font-bold text-[#14171F] tabular">{Math.round(perPortion.kcal)} kcal</div>
+                      <div className="text-[11px] text-[#7D8594] tabular">{Math.round(perPortion.protein)} g prot.</div>
+                    </div>
                     <button
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
                         handlePlanRecipe(r);
                       }}
-                      className="mt-1.5 text-[11px] font-bold px-2.5 py-1 rounded-lg bg-[#14171F] text-white hover:bg-[#FF5C28] transition-colors cursor-pointer"
+                      className="sm:mt-1 text-xs sm:text-[11px] font-bold px-3.5 sm:px-2.5 py-2 sm:py-1 rounded-xl sm:rounded-lg bg-[#14171F] text-white hover:bg-[#FF5C28] transition-colors cursor-pointer"
                     >
                       Choisir
                     </button>
@@ -388,13 +397,13 @@ export function MealPlannerDrawer({
             />
           </div>
 
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar sm:flex-wrap pb-0.5">
             {DISH_STYLES.map((st) => (
               <button
                 key={st.id}
                 type="button"
                 onClick={() => setCustomStyle(st.id)}
-                className={`px-2.5 py-1 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+                className={`px-3 py-1.5 sm:px-2.5 sm:py-1 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                   customStyle === st.id
                     ? 'bg-[#14171F] text-white'
                     : 'bg-white border border-black/[0.08] text-[#5A6170] hover:text-[#14171F]'

@@ -33,6 +33,7 @@ export function Select<T extends string>({
 }) {
   const [open, setOpen] = useState(false);
   const [openUp, setOpenUp] = useState(false);
+  const [alignRight, setAlignRight] = useState(false);
   const [activeIndex, setActiveIndex] = useState<number>(() =>
     Math.max(
       0,
@@ -72,6 +73,7 @@ export function Select<T extends string>({
       const rect = rootRef.current.getBoundingClientRect();
       const spaceBelow = window.innerHeight - rect.bottom;
       setOpenUp(spaceBelow < 240 && rect.top > spaceBelow);
+      setAlignRight(rect.left + 220 > window.innerWidth && rect.right > 180);
       const idx = options.findIndex((o) => o.value === value);
       setActiveIndex(idx >= 0 ? idx : 0);
     }
@@ -113,8 +115,8 @@ export function Select<T extends string>({
 
   const sizeClass =
     size === 'sm'
-      ? 'px-2 py-1 text-[11px] rounded-lg gap-1'
-      : 'px-3 py-2 text-xs rounded-xl gap-2';
+      ? 'h-[38px] sm:h-[32px] px-2.5 sm:px-2 text-xs sm:text-[11px] rounded-xl sm:rounded-lg gap-1'
+      : 'px-3 py-2.5 sm:py-2 text-xs rounded-xl gap-2';
 
   return (
     <div ref={rootRef} className={`relative inline-block ${className}`}>
@@ -141,7 +143,7 @@ export function Select<T extends string>({
         <div
           ref={listRef}
           role="listbox"
-          className={`absolute z-50 left-0 min-w-full w-max max-w-[260px] max-h-[240px] overflow-y-auto p-1.5 rounded-2xl bg-white/98 backdrop-blur-xl border border-black/[0.09] shadow-[0_16px_40px_-10px_rgba(15,23,42,0.22),0_2px_6px_rgba(15,23,42,0.06)] animate-pop-up ${
+          className={`absolute z-50 ${alignRight ? 'right-0' : 'left-0'} min-w-full w-max max-w-[min(260px,calc(100vw-2rem))] max-h-[240px] overflow-y-auto p-1.5 rounded-2xl bg-white/98 backdrop-blur-xl border border-black/[0.09] shadow-[0_16px_40px_-10px_rgba(15,23,42,0.22),0_2px_6px_rgba(15,23,42,0.06)] animate-pop-up ${
             openUp ? 'bottom-[calc(100%+6px)]' : 'top-[calc(100%+6px)]'
           }`}
         >
@@ -159,7 +161,7 @@ export function Select<T extends string>({
                   onChange(opt.value);
                   setOpen(false);
                 }}
-                className={`w-full px-2.5 py-2 rounded-xl flex items-center justify-between gap-3 text-left transition-colors cursor-pointer ${
+                className={`w-full px-3 py-2.5 sm:px-2.5 sm:py-2 rounded-xl flex items-center justify-between gap-3 text-left transition-colors cursor-pointer ${
                   isSelected
                     ? 'bg-[#FFF0EA] text-[#C4380C]'
                     : isActive

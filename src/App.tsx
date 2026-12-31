@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AlertCircle, Download, RotateCcw, X } from 'lucide-react';
 import { isNative } from './state/storage';
-import { StoreProvider, useSitos } from './state/store';
+import { StoreProvider, useSitos, type NavTab } from './state/store';
 import { useAppUpdater } from './state/updater';
 import { AuthScreen } from './components/AuthScreen';
 import { CommandPalette } from './components/CommandPalette';
@@ -33,7 +33,24 @@ function AppShell() {
   const [quickAddSide, setQuickAddSide] = useState(false);
   const [externalRecipeId, setExternalRecipeId] = useState<string | null>(null);
   const [updateDismissed, setUpdateDismissed] = useState(false);
+  const [lastMainTab, setLastMainTab] = useState<Exclude<NavTab, 'settings'>>('planning');
+  const mainRef = useRef<HTMLElement | null>(null);
   const updater = useAppUpdater(true);
+
+  useEffect(() => {
+    if (tab !== 'settings') {
+      setLastMainTab(tab);
+    }
+    mainRef.current?.scrollTo({ top: 0 });
+  }, [tab]);
+
+  const handleToggleSettings = () => {
+    if (tab === 'settings') {
+      setTab(lastMainTab);
+    } else {
+      setTab('settings');
+    }
+  };
 
   // Global ⌘K shortcut
   useEffect(() => {
@@ -74,10 +91,16 @@ function AppShell() {
 
   return (
     <div className="h-[100dvh] w-screen flex flex-col md:flex-row overflow-hidden bg-[#F5F6F9] text-[#14171F]">
-      <MobileTopBar onOpenSearch={() => setPaletteOpen(true)} />
+      <MobileTopBar
+        onOpenSearch={() => setPaletteOpen(true)}
+        onToggleSettings={handleToggleSettings}
+      />
       <Sidebar onOpenSearch={() => setPaletteOpen(true)} />
 
-      <main className="flex-1 h-full overflow-y-auto px-4 sm:px-7 md:px-9 py-4 md:py-7 pb-24 md:pb-7 min-w-0">
+      <main
+        ref={mainRef}
+        className="flex-1 h-full overflow-y-auto overflow-x-clip px-4 sm:px-7 md:px-9 py-3.5 sm:py-5 md:py-7 pb-[calc(5.25rem+env(safe-area-inset-bottom))] md:pb-7 min-w-0"
+      >
         <div className="max-w-[1160px] mx-auto space-y-5">
           {saveError && (
             <div className="px-4 py-2.5 rounded-2xl bg-[#FDECEF] border border-[#F25444]/30 text-xs font-semibold text-[#C82E4D]">
@@ -123,7 +146,7 @@ function AppShell() {
       {updater.phase === 'available' && updater.available && !updateDismissed && tab !== 'settings' && (
         <div
           role="status"
-          className="fixed bottom-24 md:bottom-5 right-4 md:right-6 z-40 w-[320px] max-w-[calc(100vw-2rem)] p-4 rounded-2xl bg-white border border-black/[0.09] shadow-[0_18px_40px_-10px_rgba(15,23,42,0.22)] space-y-2.5 animate-pop-up"
+          className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] md:bottom-5 right-4 md:right-6 z-40 w-[320px] max-w-[calc(100vw-2rem)] p-4 rounded-2xl bg-white border border-black/[0.09] shadow-[0_18px_40px_-10px_rgba(15,23,42,0.22)] space-y-2.5 animate-pop-up"
         >
           <div className="flex items-start justify-between gap-2">
             <div>
@@ -165,7 +188,7 @@ function AppShell() {
       {toast && (
         <div
           role="status"
-          className="fixed bottom-24 md:bottom-5 left-4 right-4 md:left-auto md:right-6 z-40 px-4 py-2.5 rounded-2xl bg-[#14171F] text-white shadow-[0_14px_34px_-8px_rgba(15,23,42,0.45)] flex items-center justify-between md:justify-start gap-3 text-xs font-semibold animate-pop-up"
+          className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] md:bottom-5 left-4 right-4 md:left-auto md:right-6 z-40 px-4 py-2.5 rounded-2xl bg-[#14171F] text-white shadow-[0_14px_34px_-8px_rgba(15,23,42,0.45)] flex items-center justify-between md:justify-start gap-3 text-xs font-semibold animate-pop-up"
         >
           <span className="truncate">{toast.message}</span>
           <div className="flex items-center gap-2 shrink-0">

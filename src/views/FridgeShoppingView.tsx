@@ -16,6 +16,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useSitos } from '../state/store';
+import { isNative } from '../state/storage';
 import { getAiConfig, parseReceiptWithAi } from '../state/bridge';
 import { compressImageFileToDataUrl } from '../domain/imageUtils';
 import { matchReceiptItemsToOrderLines } from '../domain/recipeImport';
@@ -184,24 +185,36 @@ export function FridgeShoppingView() {
     data.shopping.manualItems.filter((m) => !m.checked).length;
 
   return (
-    <div className="space-y-6 pb-8">
+    <div className="space-y-4 sm:space-y-6 pb-6 sm:pb-8">
       {/* Header */}
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="font-display text-[26px] font-bold tracking-tight text-[#14171F]">
-            Frigo &amp; Courses
-          </h1>
-          <p className="text-xs font-medium text-[#7D8594]">
-            Stock recalculé en temps réel · liste de courses synchronisée avec ton planning
-          </p>
+      <header className="space-y-3 sm:space-y-0 sm:flex sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
+        <div className="flex items-center justify-between gap-2.5">
+          <div className="min-w-0">
+            <h1 className="font-display text-[22px] sm:text-[26px] font-bold tracking-tight text-[#14171F] truncate">
+              Frigo &amp; Courses
+            </h1>
+            <p className="hidden sm:block text-xs font-medium text-[#7D8594]">
+              Stock recalculé en temps réel · liste synchronisée avec ton planning
+            </p>
+          </div>
+          {subTab === 'stock' && (
+            <button
+              type="button"
+              onClick={() => setAddPurchaseOpen(true)}
+              className="sm:hidden btn-primary h-10 px-3.5 rounded-xl text-xs font-bold flex items-center gap-1.5 shrink-0 tactile-btn cursor-pointer"
+            >
+              <Plus size={15} strokeWidth={2.5} />
+              Achat
+            </button>
+          )}
         </div>
 
         {/* Sub-tab pill switcher */}
-        <div className="mac-well flex items-center p-1 rounded-2xl gap-1">
+        <div className="mac-well w-full sm:w-auto grid grid-cols-2 sm:flex items-center p-1 rounded-2xl gap-1">
           <button
             type="button"
             onClick={() => setSubTab('stock')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            className={`px-4 py-2.5 sm:py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
               subTab === 'stock' ? 'bg-white text-[#12151D] shadow-xs' : 'text-[#646C7D] hover:text-[#12151D]'
             }`}
           >
@@ -210,7 +223,7 @@ export function FridgeShoppingView() {
           <button
             type="button"
             onClick={() => setSubTab('shopping')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+            className={`px-4 py-2.5 sm:py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
               subTab === 'shopping' ? 'bg-white text-[#12151D] shadow-xs' : 'text-[#646C7D] hover:text-[#12151D]'
             }`}
           >
@@ -227,16 +240,16 @@ export function FridgeShoppingView() {
 
       {/* =================== TAB 1 : MON FRIGO =================== */}
       {subTab === 'stock' && (
-        <div className="space-y-5">
+        <div className="space-y-3.5 sm:space-y-5">
           {/* Action bar */}
-          <div className="flex flex-wrap items-center justify-between gap-2.5">
-            <div className="flex items-center gap-1.5 flex-wrap">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2.5">
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 sm:flex-wrap pb-0.5">
               {ZONES.map((z) => (
                 <button
                   key={z.id}
                   type="button"
                   onClick={() => setZone(z.id)}
-                  className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
+                  className={`h-9 sm:h-auto px-3.5 sm:px-3 sm:py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                     zone === z.id
                       ? 'bg-[#14171F] text-white shadow-sm'
                       : 'bg-white border border-black/[0.07] text-[#5A6170] hover:text-[#14171F]'
@@ -247,27 +260,28 @@ export function FridgeShoppingView() {
               ))}
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto">
               <button
                 type="button"
                 onClick={() => setStaplesOpen(true)}
-                className="btn-secondary px-3 py-1.5 rounded-xl text-xs font-bold text-[#4C5364] flex items-center gap-2 tactile-btn cursor-pointer"
+                className="btn-secondary h-10 sm:h-auto justify-center px-3 sm:py-1.5 rounded-xl text-xs font-bold text-[#4C5364] flex items-center gap-1.5 tactile-btn cursor-pointer whitespace-nowrap"
               >
-                <IconPantry size={17} />
-                Basiques ({data.settings.stapleFoodIds.length})
+                <IconPantry size={16} />
+                <span>Basiques ({data.settings.stapleFoodIds.length})</span>
               </button>
               <button
                 type="button"
                 onClick={() => setImportOpen(true)}
-                className="btn-secondary px-3.5 py-2 rounded-xl text-xs font-bold text-[#12151D] flex items-center gap-1.5 tactile-btn cursor-pointer"
+                className="btn-secondary h-10 sm:h-auto justify-center px-3 sm:px-3.5 sm:py-2 rounded-xl text-xs font-bold text-[#12151D] flex items-center gap-1.5 tactile-btn cursor-pointer whitespace-nowrap"
               >
-                <ScanLine size={13} className="text-[#2F86EB]" />
-                Importer ticket / commande
+                <ScanLine size={13} className="text-[#2F86EB] shrink-0" />
+                <span>Importer</span>
+                <span className="hidden sm:inline">ticket / commande</span>
               </button>
               <button
                 type="button"
                 onClick={() => setAddPurchaseOpen(true)}
-                className="btn-primary px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 tactile-btn cursor-pointer"
+                className="hidden sm:flex btn-primary justify-center px-4 py-2 rounded-xl text-xs font-bold items-center gap-1.5 tactile-btn cursor-pointer"
               >
                 <Plus size={14} strokeWidth={2.5} />
                 Ajouter un achat
@@ -275,19 +289,21 @@ export function FridgeShoppingView() {
             </div>
           </div>
 
-          {/* Urgent Rescue Banner */}
+          {/* Urgent Rescue Banner: compact horizontal swipe rail on mobile, 4-col grid on desktop */}
           {rescue.length > 0 && (
-            <section className="tactile-card p-5 bg-gradient-to-r from-[#FFF5F2] to-white border-[#FF5C28]/20 space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
+            <section className="space-y-2 sm:tactile-card sm:p-5 sm:bg-gradient-to-r sm:from-[#FFF5F2] sm:to-white sm:border-[#FF5C28]/20 sm:space-y-3">
+              <div className="flex items-center justify-between gap-2 px-0.5 sm:px-0">
+                <div className="flex items-center gap-2">
                   <span className="w-2.5 h-2.5 rounded-full bg-[#F24E42] ring-4 ring-[#F24E42]/15 shrink-0" />
-                  <h2 className="font-display text-base font-bold text-[#12151D]">
-                    À utiliser en priorité ({rescue.length})
+                  <h2 className="font-display text-[15px] sm:text-base font-bold text-[#12151D]">
+                    À utiliser vite ({rescue.length})
                   </h2>
                 </div>
-                <span className="text-xs text-[#7D8594]">Clique sur un produit pour trouver une recette</span>
+                <span className="hidden sm:inline text-xs text-[#7D8594]">
+                  Clique sur un produit pour trouver une recette
+                </span>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              <div className="flex sm:grid overflow-x-auto snap-x snap-mandatory no-scrollbar -mx-4 px-4 pb-1 sm:mx-0 sm:px-0 sm:pb-0 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
                 {rescue.slice(0, 4).map((item) => {
                   const pct = Math.max(18, Math.min(100, Math.round((item.daysLeft / 5) * 100)));
                   const barColor = item.daysLeft <= 1 ? '#F24E42' : item.daysLeft <= 2 ? '#F59E0B' : '#22B573';
@@ -299,15 +315,15 @@ export function FridgeShoppingView() {
                         setRecipeIngredientFilter(item.food.id);
                         setTab('recipes');
                       }}
-                      className="p-3.5 rounded-2xl bg-white border border-black/[0.06] hover:border-[#FF5A26]/35 shadow-[0_2px_8px_-4px_rgba(15,23,42,0.06)] flex items-center gap-3 text-left transition-all cursor-pointer group"
+                      className="w-[228px] sm:w-auto shrink-0 snap-start p-3 sm:p-3.5 rounded-2xl bg-white border border-black/[0.06] hover:border-[#FF5A26]/35 shadow-[0_2px_10px_-4px_rgba(15,23,42,0.07)] flex items-center gap-3 text-left transition-all cursor-pointer group"
                     >
-                      <FoodChipVisual category={item.food.category} foodId={item.food.id} size={46} />
+                      <FoodChipVisual category={item.food.category} foodId={item.food.id} size={42} />
                       <div className="min-w-0 flex-1 space-y-1">
                         <div className="text-[13px] font-bold text-[#12151D] truncate">{item.food.name}</div>
                         <div className="flex items-center justify-between text-[11px] tabular">
-                          <span className="text-[#767F90]">{formatGramsSmart(item.food, item.grams)}</span>
+                          <span className="text-[#767F90] truncate">{formatGramsSmart(item.food, item.grams)}</span>
                           <span
-                            className={`font-bold ${
+                            className={`font-bold shrink-0 ml-1 ${
                               item.daysLeft <= 1 ? 'text-[#E5484D]' : 'text-[#C27803]'
                             }`}
                           >
@@ -321,7 +337,7 @@ export function FridgeShoppingView() {
                           />
                         </div>
                       </div>
-                      <ChefHat size={14} className="text-[#B2B8C4] group-hover:text-[#FF5A26] shrink-0" />
+                      <ChefHat size={14} className="hidden sm:block text-[#B2B8C4] group-hover:text-[#FF5A26] shrink-0" />
                     </button>
                   );
                 })}
@@ -372,20 +388,21 @@ export function FridgeShoppingView() {
                 return (
                   <div
                     key={item.food.id}
-                    className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 hover:bg-[#FAFBFD] transition-colors"
+                    className="px-3.5 sm:px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 hover:bg-[#FAFBFD] transition-colors"
                   >
-                    <div className="flex items-center gap-3.5 min-w-0">
-                      <FoodChipVisual category={item.food.category} foodId={item.food.id} size={42} />
-                      <div className="min-w-0">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <FoodChipVisual category={item.food.category} foodId={item.food.id} size={40} />
+                      <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">
                           <span className="text-[14px] font-bold text-[#14171F] truncate">
                             {item.food.name}
                           </span>
-                          <span className="text-[10.5px] font-semibold px-2 py-0.5 rounded-full bg-[#F3F5F9] text-[#7D8594] capitalize">
+                          <span className="hidden sm:inline text-[10.5px] font-semibold px-2 py-0.5 rounded-full bg-[#F3F5F9] text-[#7D8594] capitalize shrink-0">
                             {item.zone}
                           </span>
                         </div>
-                        <div className="flex items-center gap-2 text-xs text-[#7D8594] mt-0.5 tabular">
+                        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-[#7D8594] mt-0.5 tabular">
+                          <span className="sm:hidden capitalize font-medium text-[#8E96A6]">{item.zone} ·</span>
                           <span
                             className={`font-semibold ${
                               item.freshness === 'urgent'
@@ -403,7 +420,7 @@ export function FridgeShoppingView() {
                           </span>
                           {item.reservedGrams > 0 && (
                             <span className="text-[#348CE8] font-medium">
-                              · {formatGramsSmart(item.food, item.reservedGrams)} réservé au planning
+                              · {formatGramsSmart(item.food, item.reservedGrams)} réservé
                             </span>
                           )}
                         </div>
@@ -411,51 +428,55 @@ export function FridgeShoppingView() {
                     </div>
 
                     {/* Inline quick quantity adjusters */}
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex items-center justify-between sm:justify-end gap-2 w-full sm:w-auto pl-[52px] sm:pl-0 shrink-0">
                       <div className="flex items-center gap-1 bg-[#F3F5F9] p-1 rounded-xl">
                         <button
                           type="button"
                           onClick={() => setExactStockGrams(item.food.id, item.grams, Math.max(0, item.grams - step))}
-                          className="w-7 h-7 rounded-lg bg-white hover:bg-[#ECEEF4] flex items-center justify-center text-[#5A6170] shadow-xs cursor-pointer"
+                          className="w-9 h-9 sm:w-7 sm:h-7 rounded-lg bg-white hover:bg-[#ECEEF4] flex items-center justify-center text-[#5A6170] shadow-xs cursor-pointer"
                           aria-label="Diminuer"
                         >
-                          <Minus size={13} />
+                          <Minus size={14} />
                         </button>
-                        <span className="px-2.5 text-xs font-bold text-[#14171F] tabular min-w-[78px] text-center">
+                        <span className="px-2.5 text-xs font-bold text-[#14171F] tabular min-w-[68px] text-center whitespace-nowrap">
                           {formatGramsSmart(item.food, item.grams)}
                         </span>
                         <button
                           type="button"
                           onClick={() => setExactStockGrams(item.food.id, item.grams, item.grams + step)}
-                          className="w-7 h-7 rounded-lg bg-white hover:bg-[#ECEEF4] flex items-center justify-center text-[#5A6170] shadow-xs cursor-pointer"
+                          className="w-9 h-9 sm:w-7 sm:h-7 rounded-lg bg-white hover:bg-[#ECEEF4] flex items-center justify-center text-[#5A6170] shadow-xs cursor-pointer"
                           aria-label="Augmenter"
                         >
-                          <Plus size={13} />
+                          <Plus size={14} />
                         </button>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setRecipeIngredientFilter(item.food.id);
-                          setTab('recipes');
-                        }}
-                        title="Voir les recettes avec cet aliment"
-                        className="w-8 h-8 rounded-xl bg-[#F3F5F9] hover:bg-[#FFF0EA] text-[#646B7A] hover:text-[#FF5C28] flex items-center justify-center cursor-pointer"
-                      >
-                        <ChefHat size={14} />
-                      </button>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRecipeIngredientFilter(item.food.id);
+                            setTab('recipes');
+                          }}
+                          aria-label="Voir les recettes avec cet aliment"
+                          title="Voir les recettes avec cet aliment"
+                          className="w-9 h-9 sm:w-8 sm:h-8 rounded-xl bg-[#F3F5F9] hover:bg-[#FFF0EA] text-[#646B7A] hover:text-[#FF5C28] flex items-center justify-center cursor-pointer"
+                        >
+                          <ChefHat size={15} />
+                        </button>
 
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setExactStockGrams(item.food.id, item.grams, 0, `${item.food.name} retiré du stock`)
-                        }
-                        title="Marquer terminé (0 g)"
-                        className="w-8 h-8 rounded-xl hover:bg-[#FDECEF] text-[#98A0AE] hover:text-[#D9304F] flex items-center justify-center cursor-pointer"
-                      >
-                        <Trash2 size={14} />
-                      </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExactStockGrams(item.food.id, item.grams, 0, `${item.food.name} retiré du stock`)
+                          }
+                          aria-label="Marquer terminé"
+                          title="Marquer terminé (0 g)"
+                          className="w-9 h-9 sm:w-8 sm:h-8 rounded-xl hover:bg-[#FDECEF] text-[#98A0AE] hover:text-[#D9304F] flex items-center justify-center cursor-pointer"
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      </div>
                     </div>
                   </div>
                 );
@@ -467,12 +488,12 @@ export function FridgeShoppingView() {
 
       {/* =================== TAB 2 : LISTE DE COURSES =================== */}
       {subTab === 'shopping' && (
-        <div className="space-y-5">
+        <div className="space-y-4 sm:space-y-5">
           {/* Horizon + Actions */}
-          <div className="tactile-card-sm p-4 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <span className="text-xs font-bold text-[#5A6170]">Couvrir le planning sur :</span>
-              <div className="flex items-center p-1 rounded-xl bg-[#F1F3F7] gap-1">
+          <div className="tactile-card-sm p-3.5 sm:p-4 flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-3">
+            <div className="flex items-center justify-between sm:justify-start gap-2.5">
+              <span className="text-xs font-bold text-[#5A6170] shrink-0">Horizon</span>
+              <div className="mac-well flex items-center p-1 rounded-xl gap-1">
                 {([7, 14, 30] as const).map((h) => (
                   <button
                     key={h}
@@ -483,47 +504,48 @@ export function FridgeShoppingView() {
                         settings: { ...prev.settings, shoppingHorizonDays: h },
                       }))
                     }
-                    className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer tabular ${
+                    className={`px-3.5 sm:px-3 py-1.5 sm:py-1 rounded-lg text-xs font-bold transition-all cursor-pointer tabular ${
                       data.settings.shoppingHorizonDays === h
                         ? 'bg-white text-[#14171F] shadow-sm'
                         : 'text-[#646B7A] hover:text-[#14171F]'
                     }`}
                   >
-                    {h} jours
+                    {h} j
                   </button>
                 ))}
               </div>
             </div>
 
-            <div className="flex items-center gap-2 flex-wrap">
+            <div className="grid grid-cols-3 sm:flex items-center gap-2 w-full sm:w-auto">
               <button
                 type="button"
                 onClick={() => setRecurringOpen(true)}
-                className="px-3 py-2 rounded-xl bg-[#F3F5F9] hover:bg-[#E7EAF1] text-xs font-bold text-[#4B5262] cursor-pointer"
+                className="h-10 sm:h-auto justify-center px-2.5 sm:px-3 sm:py-2 rounded-xl bg-[#F3F5F9] hover:bg-[#E7EAF1] text-[11.5px] sm:text-xs font-bold text-[#4B5262] cursor-pointer flex items-center whitespace-nowrap"
               >
-                Indispensables ({data.shopping.recurring.length})
+                <span className="sm:hidden">Indisp. ({data.shopping.recurring.length})</span>
+                <span className="hidden sm:inline">Indispensables ({data.shopping.recurring.length})</span>
               </button>
               <button
                 type="button"
                 onClick={() => setImportOpen(true)}
-                className="px-3.5 py-2 rounded-xl bg-white border border-black/[0.08] hover:bg-[#FAFBFD] text-xs font-bold text-[#14171F] flex items-center gap-1.5 cursor-pointer"
+                className="h-10 sm:h-auto justify-center px-2.5 sm:px-3 sm:py-2 rounded-xl bg-white border border-black/[0.08] hover:bg-[#FAFBFD] text-[11.5px] sm:text-xs font-bold text-[#14171F] flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
               >
-                <ScanLine size={13} className="text-[#2F86EB]" />
-                Importer ticket / commande
+                <ScanLine size={13} className="text-[#2F86EB] shrink-0" />
+                <span>Importer</span>
               </button>
               <button
                 type="button"
                 onClick={copyShoppingList}
-                className="px-3.5 py-2 rounded-xl bg-white border border-black/[0.08] hover:bg-[#FAFBFD] text-xs font-bold text-[#14171F] flex items-center gap-1.5 cursor-pointer"
+                className="h-10 sm:h-auto justify-center px-2.5 sm:px-3 sm:py-2 rounded-xl bg-white border border-black/[0.08] hover:bg-[#FAFBFD] text-[11.5px] sm:text-xs font-bold text-[#14171F] flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
               >
-                <ClipboardCopy size={13} />
-                {copied ? 'Copié ✓' : 'Copier la liste'}
+                <ClipboardCopy size={13} className="shrink-0" />
+                <span>{copied ? 'Copié ✓' : 'Copier'}</span>
               </button>
               {checkedCount > 0 && (
                 <button
                   type="button"
                   onClick={storeCheckedInFridge}
-                  className="px-4 py-2 rounded-xl bg-[#22B573] hover:bg-[#199D61] text-white text-xs font-bold flex items-center gap-1.5 shadow-sm tactile-btn cursor-pointer"
+                  className="hidden sm:flex justify-center px-4 py-2 rounded-xl bg-[#22B573] hover:bg-[#199D61] text-white text-xs font-bold items-center gap-1.5 shadow-sm tactile-btn cursor-pointer"
                 >
                   <PackageCheck size={14} />
                   Ranger {checkedCount} dans le frigo
@@ -531,6 +553,20 @@ export function FridgeShoppingView() {
               )}
             </div>
           </div>
+
+          {/* Mobile sticky floating CTA when shopping items are checked */}
+          {checkedCount > 0 && (
+            <div className="sm:hidden fixed bottom-[calc(4.9rem+env(safe-area-inset-bottom))] inset-x-4 z-25 animate-pop-up">
+              <button
+                type="button"
+                onClick={storeCheckedInFridge}
+                className="w-full py-3.5 px-4 rounded-2xl bg-[#1FB36D] active:bg-[#17995B] text-white text-sm font-bold flex items-center justify-center gap-2 shadow-[0_14px_30px_-8px_rgba(31,179,109,0.55)] tactile-btn cursor-pointer"
+              >
+                <PackageCheck size={17} />
+                Ranger {checkedCount} produit{checkedCount > 1 ? 's' : ''} dans le frigo
+              </button>
+            </div>
+          )}
 
           {/* Quick manual add */}
           <div className="flex gap-2">
@@ -541,13 +577,13 @@ export function FridgeShoppingView() {
               onKeyDown={(e) => {
                 if (e.key === 'Enter') addManualItem();
               }}
-              placeholder="Ajouter un article libre (ex. Essuie-tout, café en grains…)"
-              className="flex-1 px-4 py-2.5 rounded-2xl bg-white border border-black/[0.08] text-sm outline-none focus:border-[#348CE8]"
+              placeholder="Ajouter un article libre…"
+              className="flex-1 min-w-0 px-3.5 sm:px-4 py-2.5 rounded-2xl bg-white border border-black/[0.08] text-sm outline-none focus:border-[#348CE8]"
             />
             <button
               type="button"
               onClick={addManualItem}
-              className="px-4 py-2.5 rounded-2xl bg-[#14171F] hover:bg-[#2A2F3D] text-white text-xs font-bold cursor-pointer"
+              className="px-4 py-2.5 rounded-2xl bg-[#14171F] hover:bg-[#2A2F3D] text-white text-xs font-bold shrink-0 cursor-pointer"
             >
               + Ajouter
             </button>
@@ -569,19 +605,19 @@ export function FridgeShoppingView() {
                   key={item.key}
                   type="button"
                   onClick={() => toggleAutoCheck(item.key)}
-                  className="w-full px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-[#FAFBFD] text-left transition-colors cursor-pointer"
+                  className="w-full px-3.5 sm:px-5 py-3.5 min-h-[58px] flex items-center justify-between gap-2.5 sm:gap-3 hover:bg-[#FAFBFD] active:bg-[#F3F5F9] text-left transition-colors cursor-pointer"
                 >
-                  <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="flex items-center gap-3 min-w-0">
                     <span
-                      className={`w-5 h-5 rounded-md border flex items-center justify-center transition-all shrink-0 ${
+                      className={`w-6 h-6 sm:w-5 sm:h-5 rounded-lg sm:rounded-md border flex items-center justify-center transition-all shrink-0 ${
                         item.checked
                           ? 'bg-[#22B573] border-[#22B573] text-white'
-                          : 'border-black/[0.2] bg-white'
+                          : 'border-black/[0.22] bg-white'
                       }`}
                     >
                       {item.checked && <Check size={13} strokeWidth={3} />}
                     </span>
-                    <FoodChipVisual category={item.category} foodId={item.food.id} size={38} />
+                    <FoodChipVisual category={item.category} foodId={item.food.id} size={36} />
                     <div className="min-w-0">
                       <div
                         className={`text-[14px] font-bold truncate ${
@@ -609,7 +645,7 @@ export function FridgeShoppingView() {
               {data.shopping.manualItems.map((m) => (
                 <div
                   key={m.id}
-                  className="px-5 py-3 flex items-center justify-between gap-3 hover:bg-[#FAFBFD]"
+                  className="px-3.5 sm:px-5 py-1.5 min-h-[54px] flex items-center justify-between gap-2 hover:bg-[#FAFBFD]"
                 >
                   <button
                     type="button"
@@ -624,21 +660,22 @@ export function FridgeShoppingView() {
                         },
                       }))
                     }
-                    className="flex items-center gap-3.5 text-left flex-1 cursor-pointer"
+                    className="flex items-center gap-3 py-2 text-left flex-1 min-w-0 cursor-pointer"
                   >
                     <span
-                      className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 ${
-                        m.checked ? 'bg-[#22B573] border-[#22B573] text-white' : 'border-black/[0.2] bg-white'
+                      className={`w-6 h-6 sm:w-5 sm:h-5 rounded-lg sm:rounded-md border flex items-center justify-center shrink-0 ${
+                        m.checked ? 'bg-[#22B573] border-[#22B573] text-white' : 'border-black/[0.22] bg-white'
                       }`}
                     >
                       {m.checked && <Check size={13} strokeWidth={3} />}
                     </span>
-                    <span className={`text-[14px] font-semibold ${m.checked ? 'line-through text-[#98A0AE]' : 'text-[#14171F]'}`}>
+                    <span className={`text-[14px] font-semibold truncate ${m.checked ? 'line-through text-[#98A0AE]' : 'text-[#14171F]'}`}>
                       {m.name}
                     </span>
                   </button>
                   <button
                     type="button"
+                    aria-label="Supprimer cet article"
                     onClick={() =>
                       mutate(['shopping'], (prev) => ({
                         ...prev,
@@ -648,9 +685,9 @@ export function FridgeShoppingView() {
                         },
                       }))
                     }
-                    className="text-[#98A0AE] hover:text-[#D9304F] cursor-pointer"
+                    className="w-9 h-9 sm:w-8 sm:h-8 rounded-xl hover:bg-[#FDECEF] text-[#98A0AE] hover:text-[#D9304F] flex items-center justify-center shrink-0 cursor-pointer"
                   >
-                    <Trash2 size={14} />
+                    <Trash2 size={15} />
                   </button>
                 </div>
               ))}
@@ -850,8 +887,9 @@ function OrderImportModal({
 }) {
   const { today, foodMap, mutate } = useSitos();
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const hasLocalBridge = isNative || import.meta.env.DEV;
 
-  const [mode, setMode] = useState<ImportMode>('receipt');
+  const [mode, setMode] = useState<ImportMode>(hasLocalBridge ? 'receipt' : 'text');
   const [aiConfigured, setAiConfigured] = useState<boolean | null>(null);
   const [raw, setRaw] = useState('');
   const [parsed, setParsed] = useState<ParsedOrderLine[] | null>(null);
@@ -983,7 +1021,7 @@ function OrderImportModal({
       width="max-w-[700px]"
       footer={
         parsed ? (
-          <>
+          <div className="w-full flex items-center justify-between gap-2">
             <button
               type="button"
               onClick={() => {
@@ -1000,34 +1038,34 @@ function OrderImportModal({
               onClick={handleCommit}
               className="px-5 py-2.5 rounded-xl bg-[#1FB36D] hover:bg-[#17995B] disabled:opacity-40 text-white text-xs font-bold tactile-btn cursor-pointer"
             >
-              Ajouter {validCount} produit{validCount > 1 ? 's' : ''} au frigo
+              Ajouter {validCount} produit{validCount > 1 ? 's' : ''}
             </button>
-          </>
+          </div>
         ) : mode === 'receipt' ? (
-          <>
-            <span className="text-xs text-[#8F96A4]">Astuce : ⌘V colle une capture d’écran</span>
+          <div className="w-full flex items-center justify-between gap-2">
+            <span className="hidden sm:inline text-xs text-[#8F96A4]">Astuce : ⌘V colle une capture d’écran</span>
             <button
               type="button"
               onClick={() => void handleAnalyzeReceipt()}
-              disabled={!imageBase64 || ocrLoading || aiConfigured === false}
-              className="btn-primary px-5 py-2.5 rounded-xl disabled:opacity-40 text-xs font-bold flex items-center gap-1.5 tactile-btn cursor-pointer"
+              disabled={!hasLocalBridge || !imageBase64 || ocrLoading || aiConfigured === false}
+              className="w-full sm:w-auto justify-center btn-primary px-5 py-2.5 rounded-xl disabled:opacity-40 text-xs font-bold flex items-center gap-1.5 tactile-btn cursor-pointer"
             >
               {ocrLoading ? <Loader2 size={13} className="animate-spin" /> : <ScanLine size={13} />}
               {ocrLoading ? 'Analyse en cours…' : 'Analyser le ticket'}
             </button>
-          </>
+          </div>
         ) : (
-          <>
-            <span className="text-xs text-[#8F96A4]">Reconnaît kg, g, ml, L, pots, pièces…</span>
+          <div className="w-full flex items-center justify-between gap-2">
+            <span className="hidden sm:inline text-xs text-[#8F96A4]">Reconnaît kg, g, ml, L, pots, pièces…</span>
             <button
               type="button"
               onClick={handleAnalyzeText}
               disabled={!raw.trim()}
-              className="btn-primary px-5 py-2.5 rounded-xl disabled:opacity-40 text-xs font-bold tactile-btn cursor-pointer"
+              className="w-full sm:w-auto justify-center btn-primary px-5 py-2.5 rounded-xl disabled:opacity-40 text-xs font-bold tactile-btn cursor-pointer"
             >
               Analyser la commande
             </button>
-          </>
+          </div>
         )
       }
     >
@@ -1037,7 +1075,7 @@ function OrderImportModal({
             <button
               type="button"
               onClick={() => setMode('receipt')}
-              className={`py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+              className={`py-2.5 sm:py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                 mode === 'receipt' ? 'bg-white text-[#12151D] shadow-xs' : 'text-[#5E6676]'
               }`}
             >
@@ -1047,7 +1085,7 @@ function OrderImportModal({
             <button
               type="button"
               onClick={() => setMode('text')}
-              className={`py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+              className={`py-2.5 sm:py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                 mode === 'text' ? 'bg-white text-[#12151D] shadow-xs' : 'text-[#5E6676]'
               }`}
             >
@@ -1058,20 +1096,26 @@ function OrderImportModal({
 
           {mode === 'receipt' ? (
             <div className="space-y-3">
-              {aiConfigured === false && (
-                <div className="p-3.5 rounded-2xl bg-[#FFF9E8] border border-[#F59E0B]/35 flex flex-wrap items-center justify-between gap-2 text-xs">
+              {!hasLocalBridge ? (
+                <div className="p-4 rounded-2xl bg-[#F5F7FA] border border-black/[0.06] text-xs text-[#5E6676] leading-relaxed">
+                  La lecture automatique des tickets par IA (Gemini) fonctionne depuis l’application macOS
+                  (où ta clé API reste stockée localement). Sur mobile, utilise l’onglet{' '}
+                  <strong>Texte collé (Drive)</strong> juste à côté.
+                </div>
+              ) : aiConfigured === false ? (
+                <div className="p-3.5 rounded-2xl bg-[#FFF9E8] border border-[#F59E0B]/35 flex flex-wrap items-center justify-between gap-2.5 text-xs">
                   <span className="font-semibold text-[#7C4D00]">
                     Configure ta clé API Gemini dans Paramètres pour activer la lecture de tickets.
                   </span>
                   <button
                     type="button"
                     onClick={onOpenSettings}
-                    className="px-3 py-1.5 rounded-lg bg-[#12151D] text-white text-[11px] font-bold cursor-pointer"
+                    className="px-3.5 py-2 rounded-xl bg-[#12151D] text-white text-xs font-bold cursor-pointer"
                   >
                     Ouvrir les paramètres →
                   </button>
                 </div>
-              )}
+              ) : null}
 
               <div
                 onDragOver={(e) => e.preventDefault()}
@@ -1095,9 +1139,9 @@ function OrderImportModal({
                       <ImagePlus size={22} />
                     </div>
                     <div className="text-sm font-bold text-[#12151D]">
-                      Dépose une photo de ticket ou clique pour choisir
+                      Choisir une photo de ticket ou capture
                     </div>
-                    <div className="text-xs text-[#767F90]">
+                    <div className="hidden sm:block text-xs text-[#767F90]">
                       Tu peux aussi faire <strong>⌘V</strong> pour coller directement une capture d’écran.
                     </div>
                   </>

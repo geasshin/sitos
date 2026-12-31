@@ -86,21 +86,21 @@ export function BalanceView() {
   const gauges = mode === 'essential' ? balance.essentialGauges : balance.completeGauges;
 
   return (
-    <div className="space-y-6 pb-8">
+    <div className="space-y-4 sm:space-y-6 pb-6 sm:pb-8">
       {/* Header */}
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="font-display text-[26px] font-bold tracking-tight text-[#14171F]">
+      <header className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="font-display text-[22px] sm:text-[26px] font-bold tracking-tight text-[#14171F]">
             Bilan &amp; Poids
           </h1>
-          <p className="text-xs font-medium text-[#7D8594]">
-            Valeurs calculées au gramme près (table ANSES Ciqual 2020)
+          <p className="hidden sm:block text-xs font-medium text-[#7D8594]">
+            Valeurs calculées au gramme près (ANSES Ciqual 2020)
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5 flex-wrap">
-          {/* Essential / Complete toggle */}
-          <div className="mac-well flex items-center p-1 rounded-2xl gap-1">
+        <div className="flex items-center gap-2 shrink-0">
+          {/* Desktop Essential / Complete toggle */}
+          <div className="hidden sm:flex mac-well items-center p-1 rounded-2xl gap-1">
             <button
               type="button"
               onClick={() => setMode('essential')}
@@ -124,59 +124,95 @@ export function BalanceView() {
           <button
             type="button"
             onClick={() => setGoalsOpen(true)}
-            className="btn-secondary px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 tactile-btn cursor-pointer"
+            className="btn-secondary h-9 sm:h-auto px-3 sm:px-3.5 sm:py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 tactile-btn cursor-pointer"
           >
-            <Sliders size={13} />
-            Mes objectifs
+            <Sliders size={14} />
+            <span className="sm:hidden">Objectifs</span>
+            <span className="hidden sm:inline">Mes objectifs</span>
           </button>
         </div>
       </header>
 
-      {/* Date switcher bar */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
+      {/* Mobile full-width date bar + mode/en-cas row; Desktop single bar */}
+      <div className="space-y-2.5 sm:space-y-0 sm:flex sm:items-center sm:justify-between sm:gap-3">
+        <div className="flex items-center justify-between sm:justify-start gap-2 bg-white sm:bg-transparent p-1 sm:p-0 rounded-2xl border border-black/[0.07] sm:border-0 shadow-[0_1px_3px_rgba(15,23,42,0.03)] sm:shadow-none">
           <button
             type="button"
             onClick={() => setDate((d) => addDays(d, -1))}
-            className="w-8 h-8 rounded-xl bg-white border border-black/[0.08] flex items-center justify-center text-[#5A6170] hover:text-[#14171F] cursor-pointer"
+            aria-label="Jour précédent"
+            className="w-9 h-9 sm:w-8 sm:h-8 rounded-xl bg-[#F5F6F9] sm:bg-white sm:border sm:border-black/[0.08] flex items-center justify-center text-[#5A6170] hover:text-[#14171F] shrink-0 cursor-pointer"
           >
-            <ChevronLeft size={15} />
+            <ChevronLeft size={16} />
           </button>
-          <span className="font-display text-base font-bold text-[#14171F] px-2">
-            {date === today ? `Aujourd’hui · ${formatShortDate(today)}` : formatFullDate(date)}
-          </span>
+
+          <button
+            type="button"
+            onClick={() => {
+              if (date !== today) setDate(today);
+            }}
+            className={`font-display text-[15px] sm:text-base font-bold text-[#14171F] px-2 truncate flex items-center gap-1.5 ${
+              date !== today ? 'cursor-pointer' : 'cursor-default'
+            }`}
+          >
+            <span className="truncate">
+              {date === today ? `Aujourd’hui · ${formatShortDate(today)}` : formatFullDate(date)}
+            </span>
+            {date !== today && (
+              <span className="text-[10.5px] font-bold px-2 py-0.5 rounded-full bg-[#FFF0EA] text-[#FF5C28] shrink-0">
+                Auj.
+              </span>
+            )}
+          </button>
+
           <button
             type="button"
             onClick={() => setDate((d) => addDays(d, 1))}
-            className="w-8 h-8 rounded-xl bg-white border border-black/[0.08] flex items-center justify-center text-[#5A6170] hover:text-[#14171F] cursor-pointer"
+            aria-label="Jour suivant"
+            className="w-9 h-9 sm:w-8 sm:h-8 rounded-xl bg-[#F5F6F9] sm:bg-white sm:border sm:border-black/[0.08] flex items-center justify-center text-[#5A6170] hover:text-[#14171F] shrink-0 cursor-pointer"
           >
-            <ChevronRight size={15} />
+            <ChevronRight size={16} />
           </button>
-          {date !== today && (
-            <button
-              type="button"
-              onClick={() => setDate(today)}
-              className="text-xs font-bold text-[#FF5C28] hover:underline ml-1 cursor-pointer"
-            >
-              Aujourd’hui
-            </button>
-          )}
         </div>
 
-        <button
-          type="button"
-          onClick={() => setSideOpen(true)}
-          className="btn-primary px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 tactile-btn cursor-pointer"
-        >
-          <Plus size={14} strokeWidth={2.5} />
-          Noter un en-cas
-        </button>
+        {/* Mobile Mode toggle + En-cas side-by-side */}
+        <div className="flex items-center justify-between gap-2 sm:justify-end">
+          <div className="sm:hidden mac-well flex-1 grid grid-cols-2 p-1 rounded-xl gap-1">
+            <button
+              type="button"
+              onClick={() => setMode('essential')}
+              className={`py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                mode === 'essential' ? 'bg-white text-[#12151D] shadow-xs' : 'text-[#646C7D]'
+              }`}
+            >
+              Essentiel
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode('complete')}
+              className={`py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                mode === 'complete' ? 'bg-white text-[#12151D] shadow-xs' : 'text-[#646C7D]'
+              }`}
+            >
+              Complet
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setSideOpen(true)}
+            className="btn-primary h-10 sm:h-auto px-4 sm:py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 shrink-0 tactile-btn cursor-pointer"
+          >
+            <Plus size={14} strokeWidth={2.5} />
+            <span className="sm:hidden">En-cas</span>
+            <span className="hidden sm:inline">Noter un en-cas</span>
+          </button>
+        </div>
       </div>
 
       {/* Main row: Day Score & Gauges + Suggestions */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <section className="lg:col-span-7 tactile-card p-6 space-y-5">
-          <div className="flex items-center justify-between gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5">
+        <section className="lg:col-span-7 tactile-card p-4 sm:p-6 space-y-4 sm:space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
             <div className="flex items-center gap-4">
               {/* Score ring with glossy gradient */}
               <div className="relative w-[84px] h-[84px] flex items-center justify-center shrink-0">
@@ -225,7 +261,7 @@ export function BalanceView() {
 
             {/* Macro calorie split pill */}
             {balance.nutrition.total.kcal > 0 && (
-              <div className="hidden sm:flex flex-col items-end gap-1.5">
+              <div className="flex flex-row sm:flex-col items-center sm:items-end justify-between sm:justify-center gap-1.5 pt-2 sm:pt-0 border-t sm:border-t-0 border-black/[0.05]">
                 <div className="text-[11px] font-bold text-[#8F96A4]">Répartition P / G / L</div>
                 <div className="flex items-center gap-1.5 text-xs font-bold tabular">
                   <span className="px-2 py-0.5 rounded-full bg-[#FDECEF] text-[#C82E4D]">
@@ -284,7 +320,7 @@ export function BalanceView() {
         </section>
 
         {/* Right 5 cols: Suggestions to complete the day */}
-        <section className="lg:col-span-5 tactile-card p-6 flex flex-col justify-between gap-4">
+        <section className="lg:col-span-5 tactile-card p-4 sm:p-6 flex flex-col justify-between gap-4">
           <div className="space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2.5">
@@ -296,9 +332,9 @@ export function BalanceView() {
               <button
                 type="button"
                 onClick={() => setSideOpen(true)}
-                className="text-xs font-bold text-[#FF5C28] hover:underline cursor-pointer"
+                className="px-2 py-1.5 -mr-2 rounded-lg text-xs font-bold text-[#FF5C28] hover:bg-[#FFF3ED] cursor-pointer"
               >
-                Tout le catalogue →
+                Catalogue →
               </button>
             </div>
             <p className="text-xs text-[#7D8594]">
@@ -344,8 +380,8 @@ export function BalanceView() {
                       </div>
                     </div>
                   </div>
-                  <span className="w-7 h-7 rounded-full bg-white border border-black/[0.08] group-hover:bg-[#FF5C28] group-hover:text-white group-hover:border-transparent text-[#4B5262] flex items-center justify-center shrink-0 transition-colors">
-                    <Plus size={14} />
+                  <span className="w-9 h-9 sm:w-7 sm:h-7 rounded-full bg-white border border-black/[0.08] group-hover:bg-[#FF5C28] group-hover:text-white group-hover:border-transparent text-[#4B5262] flex items-center justify-center shrink-0 transition-colors">
+                    <Plus size={15} />
                   </span>
                 </button>
               ))}
@@ -355,15 +391,15 @@ export function BalanceView() {
       </div>
 
       {/* Bottom row: 7-Day Chart + Weight Tracker */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5">
         {/* 7-day calorie chart */}
-        <section className="lg:col-span-7 tactile-card p-6 space-y-4">
-          <div className="flex items-center justify-between gap-3">
+        <section className="lg:col-span-7 tactile-card p-4 sm:p-6 space-y-4">
+          <div className="flex flex-wrap items-start sm:items-center justify-between gap-2 sm:gap-3">
             <div>
               <h2 className="font-display text-[17px] font-bold text-[#14171F]">7 derniers jours</h2>
               <p className="text-xs text-[#7D8594] tabular">
                 Moyenne : <strong className="text-[#14171F]">{formatNumber(weeklyAvgKcal)} kcal</strong> ·{' '}
-                <strong className="text-[#14171F]">{weeklyAvgProt} g</strong> prot. / jour
+                <strong className="text-[#14171F]">{weeklyAvgProt} g</strong> prot. / j
               </p>
             </div>
             <span className="text-[11px] font-semibold text-[#8F96A4] tabular">
@@ -371,12 +407,7 @@ export function BalanceView() {
             </span>
           </div>
 
-          <div className="h-[175px] flex items-end justify-between gap-3 pt-4 relative">
-            {/* Target reference line */}
-            <div
-              className="absolute left-0 right-0 border-t border-dashed border-[#FF5C28]/45 pointer-events-none"
-              style={{ bottom: '72%' }}
-            />
+          <div className="pt-2 flex items-end justify-between gap-1.5 sm:gap-3">
             {weekHistory.map((d) => {
               const target = Math.max(1, data.settings.targets.kcal);
               const kcal = Math.round(d.nutrition.total.kcal);
@@ -387,14 +418,19 @@ export function BalanceView() {
                   key={d.date}
                   type="button"
                   onClick={() => setDate(d.date)}
-                  className="flex-1 h-full flex flex-col items-center justify-end gap-2 group cursor-pointer"
+                  className="flex-1 min-w-0 flex flex-col items-center justify-end gap-1.5 sm:gap-2 group cursor-pointer"
                 >
-                  <span className="text-[10.5px] font-bold text-[#7D8594] group-hover:text-[#14171F] tabular">
+                  <span className="text-[10px] sm:text-[10.5px] font-bold text-[#7D8594] group-hover:text-[#14171F] tabular">
                     {kcal > 0 ? kcal : '–'}
                   </span>
-                  <div className="w-full max-w-[46px] h-[118px] rounded-2xl bg-[#F0F2F6] flex items-end overflow-hidden p-1 shadow-[inset_0_1px_2px_rgba(15,23,42,0.05)]">
+                  <div className="relative w-full max-w-[46px] h-[116px] sm:h-[120px] rounded-xl sm:rounded-2xl bg-[#F0F2F6] flex items-end overflow-hidden p-0.5 sm:p-1 shadow-[inset_0_1px_2px_rgba(15,23,42,0.05)]">
+                    {/* Repère objectif exact (1 / 1.35 = 74%) */}
+                    <span
+                      className="absolute inset-x-0 border-t border-dashed border-[#FF5C28]/45 pointer-events-none"
+                      style={{ bottom: '74%' }}
+                    />
                     <div
-                      className="w-full rounded-xl transition-all duration-500"
+                      className="w-full rounded-lg sm:rounded-xl transition-all duration-500 relative z-[1]"
                       style={{
                         height: `${Math.max(kcal > 0 ? 10 : 0, hPct)}%`,
                         background: active
@@ -407,7 +443,7 @@ export function BalanceView() {
                     />
                   </div>
                   <span
-                    className={`text-xs font-bold ${
+                    className={`text-[10.5px] sm:text-xs font-bold ${
                       active ? 'text-[#FF5C28]' : 'text-[#646B7A]'
                     }`}
                   >
@@ -420,7 +456,7 @@ export function BalanceView() {
         </section>
 
         {/* Weight tracker */}
-        <section className="lg:col-span-5 tactile-card p-6 flex flex-col justify-between gap-4">
+        <section className="lg:col-span-5 tactile-card p-4 sm:p-6 flex flex-col justify-between gap-4">
           <div className="flex items-start justify-between gap-3">
             <div>
               <div className="flex items-center gap-2">
@@ -464,12 +500,12 @@ export function BalanceView() {
                 if (e.key === 'Enter') logWeight();
               }}
               placeholder="Noter mon poids (ex. 73,8)"
-              className="flex-1 px-3.5 py-2 rounded-xl bg-[#F6F7FA] border border-black/[0.08] text-sm font-semibold tabular outline-none focus:border-[#348CE8] focus:bg-white"
+              className="flex-1 min-w-0 h-[42px] sm:h-auto px-3.5 sm:py-2 rounded-xl bg-[#F6F7FA] border border-black/[0.08] text-sm font-semibold tabular outline-none focus:border-[#348CE8] focus:bg-white"
             />
             <button
               type="button"
               onClick={logWeight}
-              className="px-4 py-2 rounded-xl bg-[#348CE8] hover:bg-[#237AD6] text-white text-xs font-bold tactile-btn cursor-pointer"
+              className="h-[42px] sm:h-auto px-4 sm:py-2 rounded-xl bg-[#348CE8] hover:bg-[#237AD6] text-white text-xs font-bold shrink-0 tactile-btn cursor-pointer"
             >
               Noter
             </button>
@@ -577,23 +613,23 @@ export function GoalsWizardDrawer({ open, onClose }: { open: boolean; onClose: (
       title="Mes objectifs nutritionnels"
       subtitle="Calculés selon Henry (2005) et les repères ANSES / OMS, ajustables librement"
       footer={
-        <>
+        <div className="w-full flex items-center justify-between gap-2.5">
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 rounded-xl bg-[#F2F4F8] text-xs font-bold text-[#5A6170] cursor-pointer"
+            className="px-4 py-2.5 rounded-xl bg-[#F2F4F8] text-xs font-bold text-[#5A6170] cursor-pointer"
           >
             Annuler
           </button>
           <button
             type="button"
             onClick={handleSave}
-            className="px-5 py-2.5 rounded-xl bg-[#22B573] hover:bg-[#199D61] text-white text-xs font-bold flex items-center gap-1.5 tactile-btn cursor-pointer"
+            className="flex-1 sm:flex-none justify-center px-5 py-2.5 rounded-xl bg-[#22B573] hover:bg-[#199D61] text-white text-xs font-bold flex items-center gap-1.5 tactile-btn cursor-pointer"
           >
             <Check size={14} />
             Appliquer ({finalTargets.kcal} kcal)
           </button>
-        </>
+        </div>
       }
     >
       <div className="space-y-4">
@@ -608,7 +644,7 @@ export function GoalsWizardDrawer({ open, onClose }: { open: boolean; onClose: (
                   setSex(s);
                   setCustomKcal(null);
                 }}
-                className={`py-2 rounded-xl text-xs font-bold capitalize cursor-pointer ${
+                className={`py-2.5 sm:py-2 rounded-xl text-xs font-bold capitalize cursor-pointer ${
                   sex === s ? 'bg-[#14171F] text-white' : 'bg-[#F3F5F9] text-[#5A6170]'
                 }`}
               >
@@ -675,7 +711,7 @@ export function GoalsWizardDrawer({ open, onClose }: { open: boolean; onClose: (
                   setActivity(a.id);
                   setCustomKcal(null);
                 }}
-                className={`py-2 rounded-xl text-xs font-bold cursor-pointer ${
+                className={`py-2.5 sm:py-2 rounded-xl text-xs font-bold cursor-pointer ${
                   activity === a.id ? 'bg-[#348CE8] text-white' : 'bg-[#F3F5F9] text-[#5A6170]'
                 }`}
               >
@@ -697,7 +733,7 @@ export function GoalsWizardDrawer({ open, onClose }: { open: boolean; onClose: (
                 key={d.id}
                 type="button"
                 onClick={() => setDiet(d.id)}
-                className={`py-2 rounded-xl text-xs font-bold cursor-pointer ${
+                className={`py-2.5 sm:py-2 rounded-xl text-xs font-bold cursor-pointer ${
                   diet === d.id ? 'bg-[#14171F] text-white' : 'bg-[#F3F5F9] text-[#5A6170]'
                 }`}
               >
@@ -724,7 +760,7 @@ export function GoalsWizardDrawer({ open, onClose }: { open: boolean; onClose: (
                   setCustomKcal(null);
                   setCustomProt(null);
                 }}
-                className={`py-2 px-3 rounded-xl text-xs font-bold cursor-pointer ${
+                className={`py-2.5 sm:py-2 px-3 rounded-xl text-xs font-bold cursor-pointer ${
                   goal === g.id ? 'bg-[#22B573] text-white' : 'bg-[#F3F5F9] text-[#5A6170]'
                 }`}
               >

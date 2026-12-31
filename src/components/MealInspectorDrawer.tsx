@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import {
   BookOpen,
-  Calendar,
   Check,
   Minus,
   Plus,
@@ -16,7 +15,7 @@ import { moveSlot, removeBatch, removeSlot, updateBatch, updateSlot } from '../d
 import { isBatchDeducted } from '../domain/stock';
 import type { QuantityLine, Unit } from '../domain/types';
 import { availableUnits, formatNumber, roundDisplay } from '../domain/units';
-import { DishVisual } from './DishVisual';
+import { DishVisual, FoodChipVisual } from './DishVisual';
 import { FoodSearch } from './FoodSearch';
 import { Select } from './Select';
 import { SlideOver } from './SlideOver';
@@ -186,44 +185,27 @@ export function MealInspectorDrawer({
       subtitle={`${formatFullDate(slot.date)} · ${slot.isLeftover ? 'Reste de fournée' : 'Jour de cuisson'}`}
       width="max-w-[540px]"
       footer={
-        <>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                mutate(['plan'], (prev) => ({ ...prev, plan: removeSlot(prev.plan, slot.id) }), 'Portion supprimée');
-                onClose();
-              }}
-              className="px-3 py-2 rounded-xl bg-[#FDECEF] hover:bg-[#FBD8DF] text-[#C82E4D] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-            >
-              <Trash2 size={13} />
-              Supprimer ce jour
-            </button>
-            {linkedSlots.length > 1 && (
-              <button
-                type="button"
-                onClick={() => {
-                  mutate(
-                    ['plan'],
-                    (prev) => ({ ...prev, plan: removeBatch(prev.plan, batch.id) }),
-                    'Fournée complète supprimée',
-                  );
-                  onClose();
-                }}
-                className="px-3 py-2 rounded-xl text-xs font-semibold text-[#7D8594] hover:text-[#C82E4D] cursor-pointer"
-              >
-                Toute la fournée ({linkedSlots.length} j)
-              </button>
-            )}
-          </div>
+        <div className="w-full flex items-center justify-between gap-2.5">
+          <button
+            type="button"
+            onClick={() => {
+              mutate(['plan'], (prev) => ({ ...prev, plan: removeSlot(prev.plan, slot.id) }), 'Portion supprimée');
+              onClose();
+            }}
+            className="px-3.5 py-2.5 rounded-xl bg-[#FDECEF] hover:bg-[#FBD8DF] text-[#C82E4D] text-xs font-bold flex items-center gap-1.5 shrink-0 cursor-pointer"
+          >
+            <Trash2 size={14} />
+            <span>Supprimer</span>
+            <span className="hidden sm:inline">ce jour</span>
+          </button>
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 rounded-xl bg-[#14171F] text-white text-xs font-bold cursor-pointer"
+            className="flex-1 sm:flex-none px-5 py-2.5 rounded-xl bg-[#14171F] text-white text-xs font-bold text-center cursor-pointer"
           >
             Terminé
           </button>
-        </>
+        </div>
       }
     >
       {/* Top summary card */}
@@ -264,35 +246,37 @@ export function MealInspectorDrawer({
       </div>
 
       {/* Status + date quick controls */}
-      <div className="grid grid-cols-3 gap-2">
-        <button
-          type="button"
-          onClick={() => setBatchStatus('cooked')}
-          className={`py-2.5 px-3 rounded-2xl text-xs font-bold flex items-center justify-center gap-1.5 border transition-all cursor-pointer ${
-            batch.status === 'cooked' || autoDeducted
-              ? 'bg-[#22B573] text-white border-transparent shadow-sm'
-              : 'bg-white text-[#4B5262] border-black/[0.08] hover:border-[#22B573]'
-          }`}
-        >
-          <Check size={14} />
-          {autoDeducted ? 'Déduit auto ✓' : 'Cuisiné'}
-        </button>
+      <div className="space-y-2">
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => setBatchStatus('cooked')}
+            className={`py-2.5 px-3 rounded-2xl text-xs font-bold flex items-center justify-center gap-1.5 border transition-all cursor-pointer ${
+              batch.status === 'cooked' || autoDeducted
+                ? 'bg-[#22B573] text-white border-transparent shadow-sm'
+                : 'bg-white text-[#4B5262] border-black/[0.08] hover:border-[#22B573]'
+            }`}
+          >
+            <Check size={14} />
+            {autoDeducted ? 'Déduit auto' : 'Cuisiné'}
+          </button>
 
-        <button
-          type="button"
-          onClick={() => setBatchStatus('skipped')}
-          className={`py-2.5 px-3 rounded-2xl text-xs font-bold flex items-center justify-center gap-1.5 border transition-all cursor-pointer ${
-            batch.status === 'skipped'
-              ? 'bg-[#14171F] text-white border-transparent'
-              : 'bg-white text-[#4B5262] border-black/[0.08] hover:border-[#F25444]'
-          }`}
-        >
-          <XCircle size={14} />
-          Non fait
-        </button>
+          <button
+            type="button"
+            onClick={() => setBatchStatus('skipped')}
+            className={`py-2.5 px-3 rounded-2xl text-xs font-bold flex items-center justify-center gap-1.5 border transition-all cursor-pointer ${
+              batch.status === 'skipped'
+                ? 'bg-[#14171F] text-white border-transparent'
+                : 'bg-white text-[#4B5262] border-black/[0.08] hover:border-[#F25444]'
+            }`}
+          >
+            <XCircle size={14} />
+            Non fait
+          </button>
+        </div>
 
-        <label className="py-2 px-3 rounded-2xl bg-white border border-black/[0.08] flex items-center justify-center gap-1.5 text-xs font-semibold text-[#4B5262] cursor-pointer">
-          <Calendar size={13} className="text-[#8F96A4] shrink-0" />
+        <label className="px-3.5 py-2.5 rounded-2xl bg-white border border-black/[0.07] flex items-center justify-between gap-3 cursor-pointer">
+          <span className="text-xs font-bold text-[#5A6170]">Date de ce repas</span>
           <input
             type="date"
             value={slot.date}
@@ -304,20 +288,20 @@ export function MealInspectorDrawer({
                 'Date modifiée',
               );
             }}
-            className="bg-transparent text-xs font-bold text-[#14171F] outline-none w-[108px]"
+            className="bg-[#F5F6F9] px-2.5 py-1 rounded-xl text-xs font-bold text-[#14171F] outline-none focus:ring-2 focus:ring-[#FF5A26]/20"
           />
         </label>
       </div>
 
       {/* Portions count selector */}
-      <div className="p-3.5 rounded-2xl bg-white border border-black/[0.07] flex items-center justify-between gap-3">
+      <div className="p-3.5 rounded-2xl bg-white border border-black/[0.07] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3">
         <div>
-          <div className="text-xs font-bold text-[#14171F]">Nombre de portions de cette fournée</div>
+          <div className="text-xs font-bold text-[#14171F]">Portions de cette fournée</div>
           <div className="text-[11px] text-[#7D8594] tabular">
-            Divise le total en portions égales ({Math.round(portionNut.kcal)} kcal / portion)
+            Divise le total en portions égales ({Math.round(portionNut.kcal)} kcal / p.)
           </div>
         </div>
-        <div className="flex items-center gap-1 bg-[#F1F3F7] p-1 rounded-xl">
+        <div className="mac-well w-full sm:w-auto grid grid-cols-4 sm:flex items-center gap-1 p-1 rounded-xl shrink-0">
           {[1, 2, 3, 4].map((p) => (
             <button
               key={p}
@@ -328,7 +312,7 @@ export function MealInspectorDrawer({
                   plan: updateBatch(prev.plan, batch.id, (b) => ({ ...b, totalPortions: p })),
                 }))
               }
-              className={`w-7 h-7 rounded-lg text-xs font-bold cursor-pointer tabular ${
+              className={`h-9 sm:w-8 sm:h-7 rounded-lg text-xs font-bold cursor-pointer tabular transition-all ${
                 batch.totalPortions === p ? 'bg-white text-[#14171F] shadow-sm' : 'text-[#646B7A]'
               }`}
             >
@@ -374,64 +358,72 @@ export function MealInspectorDrawer({
             const step = ing.unit === 'piece' ? 0.5 : 10;
             const units = availableUnits(food);
             return (
-              <div key={`${ing.foodId}-${idx}`} className="px-3.5 py-2.5 flex items-center justify-between gap-2">
-                <div className="min-w-0">
+              <div
+                key={`${ing.foodId}-${idx}`}
+                className="px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <FoodChipVisual category={food?.category ?? 'épicerie'} foodId={ing.foodId} size={30} />
                   <div className="text-[13px] font-semibold text-[#14171F] truncate">
                     {food?.name ?? ing.foodId}
                   </div>
                 </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => updateIngredient(idx, { amount: Math.max(step, roundDisplay(ing.amount - step, 1)) })}
-                    className="w-6 h-6 rounded-lg bg-[#F2F4F8] hover:bg-[#E6E9F0] flex items-center justify-center text-[#5A6170] cursor-pointer"
-                  >
-                    <Minus size={12} />
-                  </button>
-                  <input
-                    type="number"
-                    min="0"
-                    step={step}
-                    value={ing.amount}
-                    onChange={(e) => {
-                      const val = parseFloat(e.target.value);
-                      if (val >= 0) updateIngredient(idx, { amount: val });
-                    }}
-                    className="w-16 px-1.5 py-1 rounded-lg bg-[#F6F7FA] border border-black/[0.08] text-xs font-bold text-center tabular outline-none focus:border-[#FF5C28]"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => updateIngredient(idx, { amount: roundDisplay(ing.amount + step, 1) })}
-                    className="w-6 h-6 rounded-lg bg-[#F2F4F8] hover:bg-[#E6E9F0] flex items-center justify-center text-[#5A6170] cursor-pointer"
-                  >
-                    <Plus size={12} />
-                  </button>
-
-                  {units.length > 1 ? (
-                    <Select
-                      size="sm"
-                      ariaLabel="Unité"
-                      value={ing.unit}
-                      onChange={(u) => updateIngredient(idx, { unit: u as Unit })}
-                      options={units.map((u) => ({
-                        value: u,
-                        label: u === 'piece' ? 'pce' : u,
-                      }))}
-                      className="w-[62px]"
+                <div className="flex items-center justify-between sm:justify-end gap-2 pl-[40px] sm:pl-0 shrink-0">
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => updateIngredient(idx, { amount: Math.max(step, roundDisplay(ing.amount - step, 1)) })}
+                      className="w-8 h-8 sm:w-6 sm:h-6 rounded-lg bg-[#F2F4F8] hover:bg-[#E6E9F0] flex items-center justify-center text-[#5A6170] cursor-pointer"
+                      aria-label="Diminuer"
+                    >
+                      <Minus size={12} />
+                    </button>
+                    <input
+                      type="number"
+                      min="0"
+                      step={step}
+                      value={ing.amount}
+                      onChange={(e) => {
+                        const val = parseFloat(e.target.value);
+                        if (val >= 0) updateIngredient(idx, { amount: val });
+                      }}
+                      className="w-16 px-1.5 py-1.5 sm:py-1 rounded-lg bg-[#F6F7FA] border border-black/[0.08] text-xs font-bold text-center tabular outline-none focus:border-[#FF5C28]"
                     />
-                  ) : (
-                    <span className="text-[11px] font-semibold text-[#7D8594] w-8 text-center">
-                      {ing.unit === 'piece' ? 'pce' : ing.unit}
-                    </span>
-                  )}
+                    <button
+                      type="button"
+                      onClick={() => updateIngredient(idx, { amount: roundDisplay(ing.amount + step, 1) })}
+                      className="w-8 h-8 sm:w-6 sm:h-6 rounded-lg bg-[#F2F4F8] hover:bg-[#E6E9F0] flex items-center justify-center text-[#5A6170] cursor-pointer"
+                      aria-label="Augmenter"
+                    >
+                      <Plus size={12} />
+                    </button>
+
+                    {units.length > 1 ? (
+                      <Select
+                        size="sm"
+                        ariaLabel="Unité"
+                        value={ing.unit}
+                        onChange={(u) => updateIngredient(idx, { unit: u as Unit })}
+                        options={units.map((u) => ({
+                          value: u,
+                          label: u === 'piece' ? 'pce' : u,
+                        }))}
+                        className="w-[66px] sm:w-[62px]"
+                      />
+                    ) : (
+                      <span className="text-xs sm:text-[11px] font-semibold text-[#7D8594] px-1">
+                        {ing.unit === 'piece' ? 'pce' : ing.unit}
+                      </span>
+                    )}
+                  </div>
 
                   <button
                     type="button"
                     onClick={() => removeIngredient(idx)}
-                    className="w-6 h-6 rounded-lg hover:bg-[#FDECEF] text-[#98A0AE] hover:text-[#D9304F] flex items-center justify-center cursor-pointer"
+                    className="w-8 h-8 sm:w-6 sm:h-6 rounded-lg hover:bg-[#FDECEF] text-[#98A0AE] hover:text-[#D9304F] flex items-center justify-center cursor-pointer"
                     aria-label="Retirer"
                   >
-                    <Trash2 size={13} />
+                    <Trash2 size={14} />
                   </button>
                 </div>
               </div>
@@ -486,18 +478,19 @@ export function MealInspectorDrawer({
             {slot.extraIngredients!.map((ext, idx) => {
               const food = foodMap.get(ext.foodId);
               return (
-                <div key={`${ext.foodId}-${idx}`} className="px-3.5 py-2 flex items-center justify-between">
-                  <span className="text-xs font-semibold text-[#14171F]">{food?.name ?? ext.foodId}</span>
-                  <div className="flex items-center gap-2">
+                <div key={`${ext.foodId}-${idx}`} className="px-3.5 py-2.5 flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-[#14171F] truncate">{food?.name ?? ext.foodId}</span>
+                  <div className="flex items-center gap-2 shrink-0">
                     <span className="text-xs font-bold text-[#348CE8] tabular">
                       +{formatNumber(ext.amount, 1)} {ext.unit === 'piece' ? 'pce' : ext.unit}
                     </span>
                     <button
                       type="button"
                       onClick={() => removeSlotExtra(idx)}
-                      className="text-[#98A0AE] hover:text-[#D9304F] cursor-pointer"
+                      aria-label="Retirer cet ajout"
+                      className="w-8 h-8 rounded-lg hover:bg-[#FDECEF] text-[#98A0AE] hover:text-[#D9304F] flex items-center justify-center cursor-pointer"
                     >
-                      <RotateCcw size={12} />
+                      <RotateCcw size={13} />
                     </button>
                   </div>
                 </div>
@@ -506,6 +499,26 @@ export function MealInspectorDrawer({
           </div>
         )}
       </section>
+
+      {linkedSlots.length > 1 && (
+        <div className="pt-2 border-t border-black/[0.06]">
+          <button
+            type="button"
+            onClick={() => {
+              mutate(
+                ['plan'],
+                (prev) => ({ ...prev, plan: removeBatch(prev.plan, batch.id) }),
+                'Fournée complète supprimée',
+              );
+              onClose();
+            }}
+            className="w-full py-2.5 rounded-xl bg-white border border-black/[0.07] hover:border-[#F25444]/30 hover:bg-[#FFF5F6] text-xs font-semibold text-[#C82E4D] flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+          >
+            <Trash2 size={13} />
+            Supprimer toute la fournée ({linkedSlots.length} jours)
+          </button>
+        </div>
+      )}
     </SlideOver>
   );
 }

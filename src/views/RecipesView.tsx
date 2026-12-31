@@ -23,6 +23,7 @@ import {
   X,
 } from 'lucide-react';
 import { useSitos } from '../state/store';
+import { isNative } from '../state/storage';
 import {
   extractRecipeWithAi,
   getAiConfig,
@@ -96,6 +97,7 @@ export function RecipesView({
     setTab,
     mutate,
   } = useSitos();
+  const hasLocalBridge = isNative || import.meta.env.DEV;
 
   const [query, setQuery] = useState('');
   const [onlyReady, setOnlyReady] = useState(false);
@@ -175,74 +177,197 @@ export function RecipesView({
   const filterFoodName = recipeIngredientFilter ? foodMap.get(recipeIngredientFilter)?.name : null;
 
   return (
-    <div className="space-y-6 pb-8">
-      {/* Header */}
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="font-display text-[28px] font-bold tracking-[-0.025em] text-[#12151D]">
-            Carnet de recettes
+    <div className="space-y-4 sm:space-y-6 pb-6 sm:pb-8">
+      {/* Header: single-row on mobile & desktop */}
+      <header className="flex items-center justify-between gap-2.5">
+        <div className="min-w-0">
+          <h1 className="font-display text-[22px] sm:text-[28px] font-bold tracking-[-0.025em] leading-tight text-[#12151D] truncate">
+            <span className="sm:hidden">Recettes</span>
+            <span className="hidden sm:inline">Carnet de recettes</span>
           </h1>
-          <p className="text-xs font-medium text-[#767F90]">
-            {data.recipes.length} recette{data.recipes.length > 1 ? 's' : ''} · classées automatiquement
-            selon ton frigo (basiques du placard inclus)
+          <p className="text-[11.5px] sm:text-xs font-medium text-[#767F90] truncate">
+            {data.recipes.length} recette{data.recipes.length > 1 ? 's' : ''} · classées selon ton frigo
           </p>
         </div>
 
-        {/* Single primary CTA with compact menu: Manual or By link */}
-        <div ref={newMenuRef} className="relative">
+        {/* Single primary CTA: dropdown on macOS/dev (Manual or By link), direct Manual on web PWA */}
+        {hasLocalBridge ? (
+          <div ref={newMenuRef} className="relative shrink-0">
+            <button
+              type="button"
+              onClick={() => setNewMenuOpen((v) => !v)}
+              className="btn-primary h-10 sm:h-auto px-3.5 sm:px-4 sm:py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 tactile-btn cursor-pointer"
+            >
+              <Plus size={15} strokeWidth={2.5} />
+              <span className="sm:hidden">Nouvelle</span>
+              <span className="hidden sm:inline">Nouvelle recette</span>
+              <ChevronDown
+                size={13}
+                className={`opacity-85 transition-transform ${newMenuOpen ? 'rotate-180' : ''}`}
+              />
+            </button>
+            {newMenuOpen && (
+              <div className="absolute right-0 top-[calc(100%+6px)] z-40 w-[248px] max-w-[calc(100vw-2rem)] p-1.5 rounded-2xl bg-white border border-black/[0.09] shadow-[0_18px_42px_-12px_rgba(15,23,42,0.24)] animate-pop-up">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNewMenuOpen(false);
+                    setEditingState({ recipe: null });
+                  }}
+                  className="w-full px-3 py-2.5 rounded-xl flex items-start gap-2.5 text-left hover:bg-[#F3F5F9] transition-colors cursor-pointer"
+                >
+                  <div className="w-8 h-8 rounded-lg bg-[#FFF0EA] text-[#FF5A26] flex items-center justify-center shrink-0 mt-0.5">
+                    <Pencil size={14} />
+                  </div>
+                  <div>
+                    <div className="text-xs font-bold text-[#12151D]">Créer manuellement</div>
+                    <div className="text-[11px] text-[#767F90]">Partir d’une fiche vierge</div>
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNewMenuOpen(false);
+                    setLinkImportOpen(true);
+                  }}
+                  className="w-full px-3 py-2.5 rounded-xl flex items-start gap-2.5 text-left hover:bg-[#F3F5F9] transition-colors cursor-pointer"
+                >
+                  <div className="w-8 h-8 rounded-lg bg-[#EDF5FF] text-[#2F86EB] flex items-center justify-center shrink-0 mt-0.5">
+                    <Link2 size={15} />
+                  </div>
+                  <div>
+                    <div className="text-xs font-bold text-[#12151D]">Par lien</div>
+                    <div className="text-[11px] text-[#767F90]">YouTube, article, texte ou photo</div>
+                  </div>
+                </button>
+              </div>
+            )}
+          </div>
+        ) : (
           <button
             type="button"
-            onClick={() => setNewMenuOpen((v) => !v)}
-            className="btn-primary px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 tactile-btn cursor-pointer"
+            onClick={() => setEditingState({ recipe: null })}
+            className="btn-primary h-10 sm:h-auto shrink-0 justify-center px-3.5 sm:px-4 sm:py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 tactile-btn cursor-pointer"
           >
             <Plus size={15} strokeWidth={2.5} />
-            Nouvelle recette
-            <ChevronDown
-              size={13}
-              className={`opacity-85 transition-transform ${newMenuOpen ? 'rotate-180' : ''}`}
-            />
+            <span className="sm:hidden">Nouvelle</span>
+            <span className="hidden sm:inline">Nouvelle recette</span>
           </button>
-          {newMenuOpen && (
-            <div className="absolute right-0 top-[calc(100%+6px)] z-40 w-[248px] p-1.5 rounded-2xl bg-white border border-black/[0.09] shadow-[0_18px_42px_-12px_rgba(15,23,42,0.24)] animate-pop-up">
-              <button
-                type="button"
-                onClick={() => {
-                  setNewMenuOpen(false);
-                  setEditingState({ recipe: null });
-                }}
-                className="w-full px-3 py-2.5 rounded-xl flex items-start gap-2.5 text-left hover:bg-[#F3F5F9] transition-colors cursor-pointer"
-              >
-                <div className="w-8 h-8 rounded-lg bg-[#FFF0EA] text-[#FF5A26] flex items-center justify-center shrink-0 mt-0.5">
-                  <Pencil size={14} />
-                </div>
-                <div>
-                  <div className="text-xs font-bold text-[#12151D]">Créer manuellement</div>
-                  <div className="text-[11px] text-[#767F90]">Partir d’une fiche vierge</div>
-                </div>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setNewMenuOpen(false);
-                  setLinkImportOpen(true);
-                }}
-                className="w-full px-3 py-2.5 rounded-xl flex items-start gap-2.5 text-left hover:bg-[#F3F5F9] transition-colors cursor-pointer"
-              >
-                <div className="w-8 h-8 rounded-lg bg-[#EDF5FF] text-[#2F86EB] flex items-center justify-center shrink-0 mt-0.5">
-                  <Link2 size={15} />
-                </div>
-                <div>
-                  <div className="text-xs font-bold text-[#12151D]">Par lien</div>
-                  <div className="text-[11px] text-[#767F90]">YouTube, article, texte ou photo</div>
-                </div>
-              </button>
-            </div>
-          )}
-        </div>
+        )}
       </header>
 
-      {/* Filter bar */}
-      <div className="tactile-card-sm p-3 flex flex-wrap items-center gap-2.5">
+      {/* Mobile compact search + single horizontal filter rail */}
+      <div className="sm:hidden space-y-2.5">
+        <div className="relative">
+          <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#8E96A6]" />
+          <input
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Chercher une recette, un tag…"
+            className={`w-full pl-9 ${query ? 'pr-9' : 'pr-3.5'} py-2.5 rounded-2xl bg-white border border-black/[0.08] shadow-[0_1px_3px_rgba(15,23,42,0.03)] text-sm outline-none focus:border-[#FF5A26] transition-all`}
+          />
+          {query && (
+            <button
+              type="button"
+              onClick={() => setQuery('')}
+              aria-label="Effacer la recherche"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-black/[0.06] text-[#646C7D] flex items-center justify-center cursor-pointer"
+            >
+              <X size={12} strokeWidth={2.5} />
+            </button>
+          )}
+        </div>
+
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar -mx-4 px-4 pb-0.5">
+          <button
+            type="button"
+            onClick={() => setOnlyReady((v) => !v)}
+            className={`h-9 px-3.5 rounded-full text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+              onlyReady
+                ? 'bg-[#1FB36D] text-white shadow-sm'
+                : 'bg-white border border-black/[0.08] text-[#4C5364]'
+            }`}
+          >
+            Prêtes
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setFavoriteOnly((v) => !v)}
+            className={`h-9 px-3.5 rounded-full text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+              favoriteOnly
+                ? 'bg-[#F24E42] text-white shadow-sm'
+                : 'bg-white border border-black/[0.08] text-[#4C5364]'
+            }`}
+          >
+            <Heart size={13} className={favoriteOnly ? 'fill-white' : ''} />
+            Favoris
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setStatusFilter((s) => (s === 'a-tester' ? 'all' : 'a-tester'))}
+            className={`h-9 px-3.5 rounded-full text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+              statusFilter === 'a-tester'
+                ? 'bg-[#FF5A26] text-white shadow-sm'
+                : 'bg-white border border-black/[0.08] text-[#4C5364]'
+            }`}
+          >
+            À tester
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setStatusFilter((s) => (s === 'validee' ? 'all' : 'validee'))}
+            className={`h-9 px-3.5 rounded-full text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+              statusFilter === 'validee'
+                ? 'bg-[#12151D] text-white shadow-sm'
+                : 'bg-white border border-black/[0.08] text-[#4C5364]'
+            }`}
+          >
+            Validées
+          </button>
+
+          <span className="w-px h-5 bg-black/[0.1] shrink-0 mx-0.5" aria-hidden="true" />
+
+          {DISH_TYPES.filter((dt): dt is DishType => dt !== 'Tous').map((dt) => {
+            const active = dishType === dt;
+            return (
+              <button
+                key={dt}
+                type="button"
+                onClick={() => setDishType(active ? 'Tous' : dt)}
+                className={`h-9 px-3.5 rounded-full text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                  active
+                    ? 'bg-[#12151D] text-white shadow-sm'
+                    : 'bg-white border border-black/[0.08] text-[#586070]'
+                }`}
+              >
+                {dt}
+              </button>
+            );
+          })}
+        </div>
+
+        {filterFoodName && (
+          <div className="flex">
+            <span className="px-3 py-1.5 rounded-full bg-[#FFF0EA] text-[#C4380C] text-xs font-bold flex items-center gap-1.5">
+              Avec : {filterFoodName}
+              <button
+                type="button"
+                onClick={() => setRecipeIngredientFilter(null)}
+                className="hover:opacity-70 cursor-pointer"
+              >
+                <X size={13} />
+              </button>
+            </span>
+          </div>
+        )}
+      </div>
+
+      {/* Desktop filter bar */}
+      <div className="hidden sm:flex tactile-card-sm p-3 flex-wrap items-center gap-2.5">
         <div className="relative flex-1 min-w-[200px]">
           <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#8E96A6]" />
           <input
@@ -254,63 +379,65 @@ export function RecipesView({
           />
         </div>
 
-        <button
-          type="button"
-          onClick={() => setOnlyReady((v) => !v)}
-          className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-            onlyReady
-              ? 'bg-[#1FB36D] text-white shadow-sm'
-              : 'bg-[#F2F4F8] text-[#4C5364] hover:bg-[#E7EAF1]'
-          }`}
-        >
-          Prêtes avec mon frigo
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setOnlyReady((v) => !v)}
+            className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+              onlyReady
+                ? 'bg-[#1FB36D] text-white shadow-sm'
+                : 'bg-[#F2F4F8] text-[#4C5364] hover:bg-[#E7EAF1]'
+            }`}
+          >
+            Prêtes avec mon frigo
+          </button>
 
-        <button
-          type="button"
-          onClick={() => setFavoriteOnly((v) => !v)}
-          className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
-            favoriteOnly
-              ? 'bg-[#F24E42] text-white shadow-sm'
-              : 'bg-[#F2F4F8] text-[#4C5364] hover:bg-[#E7EAF1]'
-          }`}
-        >
-          <Heart size={13} className={favoriteOnly ? 'fill-white' : ''} />
-          Favoris
-        </button>
+          <button
+            type="button"
+            onClick={() => setFavoriteOnly((v) => !v)}
+            className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+              favoriteOnly
+                ? 'bg-[#F24E42] text-white shadow-sm'
+                : 'bg-[#F2F4F8] text-[#4C5364] hover:bg-[#E7EAF1]'
+            }`}
+          >
+            <Heart size={13} className={favoriteOnly ? 'fill-white' : ''} />
+            Favoris
+          </button>
 
-        {/* Status filter */}
-        <div className="mac-well flex items-center gap-1 p-1 rounded-xl">
-          {(
-            [
-              { id: 'all', label: 'Toutes' },
-              { id: 'a-tester', label: 'À tester' },
-              { id: 'validee', label: 'Validées' },
-            ] as const
-          ).map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              onClick={() => setStatusFilter(s.id)}
-              className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                statusFilter === s.id
-                  ? 'bg-white text-[#12151D] shadow-xs'
-                  : 'text-[#646C7D] hover:text-[#12151D]'
-              }`}
-            >
-              {s.label}
-            </button>
-          ))}
+          {/* Status filter */}
+          <div className="mac-well flex items-center gap-1 p-1 rounded-xl">
+            {(
+              [
+                { id: 'all', label: 'Toutes' },
+                { id: 'a-tester', label: 'À tester' },
+                { id: 'validee', label: 'Validées' },
+              ] as const
+            ).map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => setStatusFilter(s.id)}
+                className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  statusFilter === s.id
+                    ? 'bg-white text-[#12151D] shadow-xs'
+                    : 'text-[#646C7D] hover:text-[#12151D]'
+                }`}
+              >
+                {s.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Dish type filter (custom Select) */}
+          <Select<'Tous' | DishType>
+            ariaLabel="Filtrer par type de plat"
+            value={dishType}
+            onChange={setDishType}
+            options={DISH_TYPES.map((dt) => ({ value: dt, label: dt === 'Tous' ? 'Tous les types' : dt }))}
+            className="min-w-[140px]"
+          />
         </div>
-
-        {/* Dish type filter (custom Select) */}
-        <Select<'Tous' | DishType>
-          ariaLabel="Filtrer par type de plat"
-          value={dishType}
-          onChange={setDishType}
-          options={DISH_TYPES.map((dt) => ({ value: dt, label: dt === 'Tous' ? 'Tous les types' : dt }))}
-          className="min-w-[145px]"
-        />
 
         {filterFoodName && (
           <span className="px-3 py-1.5 rounded-full bg-[#FFF0EA] text-[#C4380C] text-xs font-bold flex items-center gap-1.5">
@@ -356,14 +483,16 @@ export function RecipesView({
                 Réinitialiser les filtres
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => setLinkImportOpen(true)}
-              className="btn-secondary px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-            >
-              <Link2 size={13} className="text-[#2F86EB]" />
-              Par lien
-            </button>
+            {hasLocalBridge && (
+              <button
+                type="button"
+                onClick={() => setLinkImportOpen(true)}
+                className="btn-secondary px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              >
+                <Link2 size={13} className="text-[#2F86EB]" />
+                Par lien
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setEditingState({ recipe: null })}
@@ -374,7 +503,7 @@ export function RecipesView({
           </div>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
           {filtered.map((item) => {
             const r = item.recipe;
             const perPortion = scaleSummary(
@@ -386,9 +515,15 @@ export function RecipesView({
               <article
                 key={r.id}
                 onClick={() => setDetailId(r.id)}
-                className="tactile-card tactile-card-interactive overflow-hidden flex flex-col justify-between cursor-pointer group"
+                className="tactile-card tactile-card-interactive overflow-hidden flex flex-row sm:flex-col items-center sm:items-stretch justify-between gap-3 sm:gap-0 p-3 sm:p-0 cursor-pointer group"
               >
-                <div className="relative pt-5 pb-3 px-4 bg-gradient-to-b from-[#FAFBFD] to-[#FFFFFF] flex flex-col items-center">
+                {/* Mobile compact photo */}
+                <div className="sm:hidden shrink-0">
+                  <DishVisual style={r.dishStyle} coverUrl={r.coverUrl} size={82} alt={r.name} />
+                </div>
+
+                {/* Desktop studio showcase top */}
+                <div className="hidden sm:flex relative pt-5 pb-3 px-4 bg-gradient-to-b from-[#FAFBFD] to-[#FFFFFF] flex-col items-center">
                   <div className="w-full flex items-center justify-between gap-1.5 mb-2">
                     <div className="flex items-center gap-1 flex-wrap">
                       {item.ready ? (
@@ -441,12 +576,56 @@ export function RecipesView({
                   />
                 </div>
 
-                <div className="px-4 pb-4 pt-1 flex-1 flex flex-col justify-between gap-3">
-                  <div className="text-center space-y-1">
-                    <h3 className="font-display text-[15.5px] font-bold leading-snug text-[#12151D] line-clamp-2">
-                      {r.name}
-                    </h3>
-                    <div className="flex items-center justify-center gap-2 text-[11.5px] font-medium text-[#8E96A6] tabular">
+                <div className="sm:px-4 sm:pb-4 sm:pt-1 flex-1 min-w-0 flex flex-col justify-between gap-2 sm:gap-3">
+                  <div className="text-left sm:text-center space-y-1">
+                    <div className="flex sm:block items-start justify-between gap-2">
+                      <h3 className="font-display text-[15px] sm:text-[15.5px] font-bold leading-snug text-[#12151D] line-clamp-2">
+                        {r.name}
+                      </h3>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleFavorite(r.id);
+                        }}
+                        aria-label="Favori"
+                        className="sm:hidden w-9 h-9 -mr-1 -mt-1 rounded-full bg-[#F5F6F9] active:bg-[#EAECEF] flex items-center justify-center shrink-0 cursor-pointer active:scale-90"
+                      >
+                        <Heart
+                          size={15}
+                          className={r.favorite ? 'fill-[#F24E42] text-[#F24E42]' : 'text-[#A8B0BE]'}
+                        />
+                      </button>
+                    </div>
+                    <div className="flex sm:hidden items-center gap-1 flex-wrap">
+                      {item.ready ? (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#E6F8EE] text-[#0E7A48]">
+                          Prête
+                        </span>
+                      ) : item.almostReady ? (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FFF4DC] text-[#9E6800]">
+                          Presque prête
+                        </span>
+                      ) : (
+                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#F1F3F7] text-[#646C7D]">
+                          {item.coveredCount}/{item.trackedCount}
+                        </span>
+                      )}
+                      {r.status === 'a-tester' && (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FFF0EA] text-[#C4380C]">
+                          À tester
+                        </span>
+                      )}
+                      {item.rescuesCount > 0 && (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FFF0EC] text-[#C93B1E]">
+                          À finir
+                        </span>
+                      )}
+                      <span className="text-[11px] font-medium text-[#8E96A6] tabular ml-0.5">
+                        {r.portions} p.{r.prepMinutes ? ` · ${r.prepMinutes} min` : ''}
+                      </span>
+                    </div>
+                    <div className="hidden sm:flex items-center justify-center gap-2 text-[11.5px] font-medium text-[#8E96A6] tabular">
                       <span>{r.portions} portions</span>
                       {r.prepMinutes && (
                         <>
@@ -459,18 +638,18 @@ export function RecipesView({
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-3 gap-1.5 pt-2.5 border-t border-black/[0.05] text-center tabular">
+                  <div className="grid grid-cols-3 gap-1.5 pt-2 sm:pt-2.5 border-t border-black/[0.05] text-center tabular">
                     <div className="py-1 rounded-xl bg-[#F8F9FB]">
-                      <div className="text-xs font-bold text-[#12151D]">{Math.round(perPortion.kcal)}</div>
-                      <div className="text-[10px] font-medium text-[#8E96A6]">kcal</div>
+                      <div className="text-[11.5px] sm:text-xs font-bold text-[#12151D]">{Math.round(perPortion.kcal)}</div>
+                      <div className="text-[9.5px] sm:text-[10px] font-medium text-[#8E96A6]">kcal</div>
                     </div>
                     <div className="py-1 rounded-xl bg-[#F8F9FB]">
-                      <div className="text-xs font-bold text-[#12151D]">{Math.round(perPortion.protein)} g</div>
-                      <div className="text-[10px] font-medium text-[#8E96A6]">prot.</div>
+                      <div className="text-[11.5px] sm:text-xs font-bold text-[#12151D]">{Math.round(perPortion.protein)} g</div>
+                      <div className="text-[9.5px] sm:text-[10px] font-medium text-[#8E96A6]">prot.</div>
                     </div>
                     <div className="py-1 rounded-xl bg-[#F8F9FB]">
-                      <div className="text-xs font-bold text-[#12151D]">{Math.round(perPortion.plantG)} g</div>
-                      <div className="text-[10px] font-medium text-[#8E96A6]">vég.</div>
+                      <div className="text-[11.5px] sm:text-xs font-bold text-[#12151D]">{Math.round(perPortion.plantG)} g</div>
+                      <div className="text-[9.5px] sm:text-[10px] font-medium text-[#8E96A6]">vég.</div>
                     </div>
                   </div>
                 </div>
@@ -492,19 +671,33 @@ export function RecipesView({
           subtitle={`${activeCompat.recipe.dishType} · ${activeCompat.recipe.portions} portions · se garde ${activeCompat.recipe.fridgeDays} j au frigo`}
           width="max-w-[780px]"
           headerExtra={
-            <span
-              className={`text-[11px] font-bold px-2.5 py-1 rounded-full ${
-                activeCompat.recipe.status === 'a-tester'
-                  ? 'bg-[#FFF0EA] text-[#C4380C]'
-                  : 'bg-[#E6F8EE] text-[#0E7A48]'
-              }`}
-            >
-              {activeCompat.recipe.status === 'a-tester' ? 'À tester' : 'Validée'}
-            </span>
+            <>
+              <span
+                className={`hidden sm:inline-flex text-[11px] font-bold px-2.5 py-1 rounded-full ${
+                  activeCompat.recipe.status === 'a-tester'
+                    ? 'bg-[#FFF0EA] text-[#C4380C]'
+                    : 'bg-[#E6F8EE] text-[#0E7A48]'
+                }`}
+              >
+                {activeCompat.recipe.status === 'a-tester' ? 'À tester' : 'Validée'}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingState({ recipe: activeCompat.recipe });
+                  setDetailId(null);
+                  onClearExternalRecipe();
+                }}
+                aria-label="Modifier la recette"
+                className="sm:hidden w-9 h-9 rounded-full bg-black/[0.05] active:bg-black/[0.1] text-[#4C5364] flex items-center justify-center cursor-pointer"
+              >
+                <Pencil size={15} />
+              </button>
+            </>
           }
           footer={
-            <>
-              <div className="flex items-center gap-2">
+            <div className="w-full flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={() => {
@@ -512,7 +705,7 @@ export function RecipesView({
                     setDetailId(null);
                     onClearExternalRecipe();
                   }}
-                  className="btn-secondary px-3.5 py-2 rounded-xl text-xs font-bold text-[#4C5364] flex items-center gap-1.5 cursor-pointer"
+                  className="hidden sm:flex btn-secondary justify-center px-3.5 py-2 rounded-xl text-xs font-bold text-[#4C5364] items-center gap-1.5 cursor-pointer"
                 >
                   <Pencil size={13} />
                   Modifier
@@ -521,31 +714,33 @@ export function RecipesView({
                   <button
                     type="button"
                     onClick={() => setCookRecipe(activeCompat.recipe)}
-                    className="px-3.5 py-2 rounded-xl bg-[#E7F9F0] hover:bg-[#D5F4E4] text-xs font-bold text-[#0E7A48] flex items-center gap-1.5 cursor-pointer"
+                    className="h-10 sm:h-auto justify-center px-3 sm:px-3.5 sm:py-2 rounded-xl bg-[#E7F9F0] hover:bg-[#D5F4E4] text-xs font-bold text-[#0E7A48] flex items-center gap-1.5 cursor-pointer"
                   >
                     <Play size={13} />
-                    Mode cuisine
+                    <span className="sm:hidden">Cuisiner</span>
+                    <span className="hidden sm:inline">Mode cuisine</span>
                   </button>
                 )}
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-1 sm:flex-none justify-end">
                 <button
                   type="button"
                   onClick={() => quickPlanRecipe(activeCompat.recipe, addDays(today, 1))}
-                  className="btn-secondary px-3.5 py-2 rounded-xl text-xs font-bold text-[#2F86EB] cursor-pointer"
+                  className="btn-secondary h-10 sm:h-auto px-3 sm:px-3.5 sm:py-2 rounded-xl text-xs font-bold text-[#2F86EB] cursor-pointer shrink-0"
                 >
                   Demain
                 </button>
                 <button
                   type="button"
                   onClick={() => quickPlanRecipe(activeCompat.recipe, today)}
-                  className="btn-primary px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-1.5 tactile-btn cursor-pointer"
+                  className="btn-primary h-10 sm:h-auto flex-1 sm:flex-none justify-center px-3.5 sm:px-4 sm:py-2.5 rounded-xl text-xs font-bold flex items-center gap-1.5 tactile-btn cursor-pointer"
                 >
                   <CalendarPlus size={14} />
-                  Planifier aujourd’hui
+                  <span className="sm:hidden">Aujourd’hui</span>
+                  <span className="hidden sm:inline">Planifier aujourd’hui</span>
                 </button>
               </div>
-            </>
+            </div>
           }
         >
           {(() => {
@@ -1214,8 +1409,8 @@ function RecipeEditorModal({
       title={initial ? 'Modifier la recette' : 'Nouvelle recette'}
       width="max-w-[920px]"
       footer={
-        <>
-          <div className="flex items-center gap-3 text-xs font-semibold text-[#5E6676] tabular">
+        <div className="w-full flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="flex items-center justify-center sm:justify-start gap-2.5 text-xs font-semibold text-[#5E6676] tabular">
             <span>
               <strong className="text-[#12151D]">{Math.round(perPortion.kcal)}</strong> kcal / p.
             </span>
@@ -1228,11 +1423,11 @@ function RecipeEditorModal({
               <strong className="text-[#12151D]">{Math.round(perPortion.plantG)} g</strong> vég.
             </span>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="grid grid-cols-2 sm:flex items-center gap-2">
             <button
               type="button"
               onClick={onClose}
-              className="btn-secondary px-4 py-2 rounded-xl text-xs font-bold text-[#586070] cursor-pointer"
+              className="btn-secondary justify-center px-4 py-2.5 sm:py-2 rounded-xl text-xs font-bold text-[#586070] cursor-pointer"
             >
               Annuler
             </button>
@@ -1240,162 +1435,187 @@ function RecipeEditorModal({
               type="button"
               onClick={handleSave}
               disabled={!name.trim()}
-              className="btn-primary px-5 py-2.5 rounded-xl disabled:opacity-40 text-xs font-bold tactile-btn cursor-pointer"
+              className="btn-primary justify-center px-5 py-2.5 rounded-xl disabled:opacity-40 text-xs font-bold tactile-btn cursor-pointer"
             >
               Enregistrer
             </button>
           </div>
-        </>
+        </div>
       }
     >
       {/* Compact Identity Card with clickable photo popover */}
-      <div className="p-4 rounded-2xl bg-white border border-black/[0.07] flex flex-col sm:flex-row items-start sm:items-center gap-4">
-        <div ref={photoPopoverRef} className="relative shrink-0">
-          <div
-            onDragOver={(e) => e.preventDefault()}
-            onDrop={(e) => {
-              e.preventDefault();
-              const file = e.dataTransfer.files?.[0];
-              if (file && file.type.startsWith('image/')) void handleLocalPhoto(file);
-            }}
-            onClick={() => {
-              setPhotoMenuOpen((v) => !v);
-              setShowPhotoUrlInput(false);
-              setPhotoUrlDraft(coverUrl.startsWith('data:') ? '' : coverUrl);
-            }}
-            role="button"
-            tabIndex={0}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
+      <div className="p-3.5 sm:p-4 rounded-2xl bg-white border border-black/[0.07] space-y-3.5 sm:space-y-0 sm:flex sm:flex-row sm:items-center sm:gap-4">
+        <div className="flex items-center gap-3.5 sm:block">
+          <div ref={photoPopoverRef} className="relative shrink-0">
+            <div
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
                 e.preventDefault();
+                const file = e.dataTransfer.files?.[0];
+                if (file && file.type.startsWith('image/')) void handleLocalPhoto(file);
+              }}
+              onClick={() => {
                 setPhotoMenuOpen((v) => !v);
-              }
-            }}
-            title="Changer la photo ou le visuel"
-            className="relative group cursor-pointer rounded-full focus:outline-none focus:ring-2 focus:ring-[#FF5A26]/40"
-          >
-            <DishVisual
-              style={dishStyle}
-              coverUrl={coverUrl.trim() || undefined}
-              size={92}
-              alt={name || 'Aperçu'}
+                setShowPhotoUrlInput(false);
+                setPhotoUrlDraft(coverUrl.startsWith('data:') ? '' : coverUrl);
+              }}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setPhotoMenuOpen((v) => !v);
+                }
+              }}
+              title="Changer la photo ou le visuel"
+              className="relative group cursor-pointer rounded-full focus:outline-none focus:ring-2 focus:ring-[#FF5A26]/40"
+            >
+              <span className="sm:hidden">
+                <DishVisual
+                  style={dishStyle}
+                  coverUrl={coverUrl.trim() || undefined}
+                  size={72}
+                  alt={name || 'Aperçu'}
+                />
+              </span>
+              <span className="hidden sm:block">
+                <DishVisual
+                  style={dishStyle}
+                  coverUrl={coverUrl.trim() || undefined}
+                  size={92}
+                  alt={name || 'Aperçu'}
+                />
+              </span>
+              <span className="absolute -bottom-0.5 -right-0.5 w-7 h-7 rounded-full bg-white border border-black/[0.1] shadow-sm flex items-center justify-center text-[#4C5364] group-hover:text-[#FF5A26] group-hover:scale-105 transition-all">
+                {photoBusy ? <Loader2 size={13} className="animate-spin" /> : <Camera size={13} />}
+              </span>
+            </div>
+
+            <input
+              ref={photoInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) void handleLocalPhoto(file);
+                e.target.value = '';
+              }}
             />
-            <span className="absolute -bottom-0.5 -right-0.5 w-7 h-7 rounded-full bg-white border border-black/[0.1] shadow-sm flex items-center justify-center text-[#4C5364] group-hover:text-[#FF5A26] group-hover:scale-105 transition-all">
-              {photoBusy ? <Loader2 size={13} className="animate-spin" /> : <Camera size={13} />}
-            </span>
-          </div>
 
-          <input
-            ref={photoInputRef}
-            type="file"
-            accept="image/*"
-            className="hidden"
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (file) void handleLocalPhoto(file);
-              e.target.value = '';
-            }}
-          />
-
-          {/* Photo picker popover */}
-          {photoMenuOpen && (
-            <div className="absolute left-0 top-[calc(100%+10px)] z-50 w-[268px] p-2 rounded-2xl bg-white border border-black/[0.09] shadow-[0_20px_48px_-12px_rgba(15,23,42,0.28)] space-y-1.5 animate-pop-up">
-              <button
-                type="button"
-                onClick={() => photoInputRef.current?.click()}
-                className="w-full px-3 py-2 rounded-xl flex items-center gap-2.5 text-xs font-bold text-[#12151D] hover:bg-[#F3F5F9] transition-colors cursor-pointer"
-              >
-                <ImagePlus size={14} className="text-[#FF5A26]" />
-                Photo sur mon Mac
-              </button>
-
-              {!showPhotoUrlInput ? (
+            {/* Photo picker popover */}
+            {photoMenuOpen && (
+              <div className="absolute left-0 top-[calc(100%+10px)] z-50 w-[268px] max-w-[calc(100vw-2.5rem)] p-2 rounded-2xl bg-white border border-black/[0.09] shadow-[0_20px_48px_-12px_rgba(15,23,42,0.28)] space-y-1.5 animate-pop-up">
                 <button
                   type="button"
-                  onClick={() => setShowPhotoUrlInput(true)}
-                  className="w-full px-3 py-2 rounded-xl flex items-center gap-2.5 text-xs font-bold text-[#12151D] hover:bg-[#F3F5F9] transition-colors cursor-pointer"
+                  onClick={() => photoInputRef.current?.click()}
+                  className="w-full px-3 py-2.5 sm:py-2 rounded-xl flex items-center gap-2.5 text-xs font-bold text-[#12151D] hover:bg-[#F3F5F9] transition-colors cursor-pointer"
                 >
-                  <Link2 size={14} className="text-[#2F86EB]" />
-                  Coller un lien photo
+                  <ImagePlus size={14} className="text-[#FF5A26]" />
+                  {isNative ? 'Photo sur mon Mac' : 'Choisir une photo'}
                 </button>
-              ) : (
-                <div className="px-2 py-1.5 flex items-center gap-1.5">
-                  <input
-                    type="url"
-                    autoFocus
-                    value={photoUrlDraft}
-                    onChange={(e) => setPhotoUrlDraft(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
+
+                {!showPhotoUrlInput ? (
+                  <button
+                    type="button"
+                    onClick={() => setShowPhotoUrlInput(true)}
+                    className="w-full px-3 py-2.5 sm:py-2 rounded-xl flex items-center gap-2.5 text-xs font-bold text-[#12151D] hover:bg-[#F3F5F9] transition-colors cursor-pointer"
+                  >
+                    <Link2 size={14} className="text-[#2F86EB]" />
+                    Coller un lien photo
+                  </button>
+                ) : (
+                  <div className="px-2 py-1.5 flex items-center gap-1.5">
+                    <input
+                      type="url"
+                      autoFocus
+                      value={photoUrlDraft}
+                      onChange={(e) => setPhotoUrlDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          if (photoUrlDraft.trim()) setCoverUrl(photoUrlDraft.trim());
+                          setPhotoMenuOpen(false);
+                          setShowPhotoUrlInput(false);
+                        }
+                      }}
+                      placeholder="https://…"
+                      className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-[#F6F7FA] border border-black/[0.08] text-xs outline-none focus:border-[#2F86EB]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
                         if (photoUrlDraft.trim()) setCoverUrl(photoUrlDraft.trim());
                         setPhotoMenuOpen(false);
                         setShowPhotoUrlInput(false);
-                      }
-                    }}
-                    placeholder="https://…"
-                    className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-[#F6F7FA] border border-black/[0.08] text-xs outline-none focus:border-[#2F86EB]"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (photoUrlDraft.trim()) setCoverUrl(photoUrlDraft.trim());
-                      setPhotoMenuOpen(false);
-                      setShowPhotoUrlInput(false);
-                    }}
-                    className="px-2.5 py-1.5 rounded-lg bg-[#12151D] text-white text-[11px] font-bold cursor-pointer"
-                  >
-                    OK
-                  </button>
-                </div>
-              )}
+                      }}
+                      className="px-2.5 py-1.5 rounded-lg bg-[#12151D] text-white text-[11px] font-bold cursor-pointer"
+                    >
+                      OK
+                    </button>
+                  </div>
+                )}
 
-              <div className="pt-1.5 border-t border-black/[0.06] px-1.5 space-y-1.5">
-                <div className="text-[10.5px] font-bold text-[#8E96A6] px-1">Visuel studio</div>
-                <div className="grid grid-cols-4 gap-1.5">
-                  {DISH_STYLES.map((st) => (
+                <div className="pt-1.5 border-t border-black/[0.06] px-1.5 space-y-1.5">
+                  <div className="text-[10.5px] font-bold text-[#8E96A6] px-1">Visuel studio</div>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {DISH_STYLES.map((st) => (
+                      <button
+                        key={st.id}
+                        type="button"
+                        onClick={() => {
+                          setDishStyle(st.id);
+                          setCoverUrl('');
+                          setPhotoMenuOpen(false);
+                        }}
+                        title={st.label}
+                        className={`p-1 rounded-xl flex flex-col items-center gap-0.5 border transition-all cursor-pointer ${
+                          !coverUrl && dishStyle === st.id
+                            ? 'border-[#FF5A26] bg-[#FFF7F4]'
+                            : 'border-transparent hover:bg-[#F5F6F9]'
+                        }`}
+                      >
+                        <DishVisual style={st.id} size={32} />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {coverUrl && (
+                  <div className="pt-1 border-t border-black/[0.06]">
                     <button
-                      key={st.id}
                       type="button"
                       onClick={() => {
-                        setDishStyle(st.id);
                         setCoverUrl('');
                         setPhotoMenuOpen(false);
                       }}
-                      title={st.label}
-                      className={`p-1 rounded-xl flex flex-col items-center gap-0.5 border transition-all cursor-pointer ${
-                        !coverUrl && dishStyle === st.id
-                          ? 'border-[#FF5A26] bg-[#FFF7F4]'
-                          : 'border-transparent hover:bg-[#F5F6F9]'
-                      }`}
+                      className="w-full px-3 py-2 sm:py-1.5 rounded-xl flex items-center gap-2 text-xs font-semibold text-[#C8294A] hover:bg-[#FDECEF] transition-colors cursor-pointer"
                     >
-                      <DishVisual style={st.id} size={32} />
+                      <Trash2 size={13} />
+                      Retirer la photo
                     </button>
-                  ))}
-                </div>
+                  </div>
+                )}
               </div>
+            )}
+          </div>
 
-              {coverUrl && (
-                <div className="pt-1 border-t border-black/[0.06]">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCoverUrl('');
-                      setPhotoMenuOpen(false);
-                    }}
-                    className="w-full px-3 py-1.5 rounded-xl flex items-center gap-2 text-xs font-semibold text-[#C8294A] hover:bg-[#FDECEF] transition-colors cursor-pointer"
-                  >
-                    <Trash2 size={13} />
-                    Retirer la photo
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
+          {/* Mobile Name Input right next to photo */}
+          <div className="sm:hidden flex-1 min-w-0 space-y-1">
+            <input
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Nom de la recette"
+              className="w-full px-3 py-2.5 rounded-xl bg-[#F6F7FA] border border-transparent focus:border-[#FF5A26] focus:bg-white font-display text-[17px] font-bold tracking-tight text-[#12151D] placeholder:text-[#A0A7B4] outline-none transition-all"
+            />
+            {photoError && <p className="text-[11px] font-semibold text-[#C8294A] px-1">{photoError}</p>}
+          </div>
         </div>
 
         <div className="flex-1 w-full space-y-3">
-          <div className="space-y-1">
+          {/* Desktop Name Input */}
+          <div className="hidden sm:block space-y-1">
             <input
               type="text"
               value={name}
@@ -1406,8 +1626,9 @@ function RecipeEditorModal({
             {photoError && <p className="text-[11px] font-semibold text-[#C8294A] px-1">{photoError}</p>}
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-            <div className="col-span-2 sm:col-span-1 space-y-1">
+          {/* Mobile: 2 rows (Type + Statut, then 3 equal numeric inputs). Desktop: 5-col single row */}
+          <div className="grid grid-cols-6 sm:grid-cols-5 gap-2">
+            <div className="col-span-3 sm:col-span-1 space-y-1">
               <span className="block text-[10.5px] font-bold text-[#8E96A6]">Type</span>
               <Select<DishType>
                 size="sm"
@@ -1419,9 +1640,9 @@ function RecipeEditorModal({
               />
             </div>
 
-            <div className="col-span-2 sm:col-span-1 space-y-1">
+            <div className="col-span-3 sm:col-span-1 space-y-1">
               <span className="block text-[10.5px] font-bold text-[#8E96A6]">Statut</span>
-              <div className="mac-well p-0.5 rounded-xl grid grid-cols-2 gap-0.5 h-[32px]">
+              <div className="mac-well p-0.5 rounded-xl grid grid-cols-2 gap-0.5 h-[38px] sm:h-[32px]">
                 {(
                   [
                     { id: 'a-tester', label: 'À tester' },
@@ -1432,7 +1653,7 @@ function RecipeEditorModal({
                     key={s.id}
                     type="button"
                     onClick={() => setStatus(s.id)}
-                    className={`rounded-lg text-[10.5px] font-bold transition-all cursor-pointer ${
+                    className={`rounded-lg text-[11px] sm:text-[10.5px] font-bold transition-all cursor-pointer ${
                       status === s.id
                         ? s.id === 'validee'
                           ? 'bg-[#1FB36D] text-white shadow-xs'
@@ -1446,7 +1667,7 @@ function RecipeEditorModal({
               </div>
             </div>
 
-            <label className="space-y-1">
+            <label className="col-span-2 sm:col-span-1 space-y-1">
               <span className="block text-[10.5px] font-bold text-[#8E96A6]">Portions</span>
               <input
                 type="number"
@@ -1454,20 +1675,20 @@ function RecipeEditorModal({
                 max="20"
                 value={portions}
                 onChange={(e) => setPortions(Math.max(1, Number(e.target.value) || 1))}
-                className="w-full h-[32px] px-2.5 rounded-xl bg-[#F6F7FA] border border-black/[0.08] text-xs font-bold tabular outline-none focus:border-[#FF5A26]"
+                className="w-full h-[38px] sm:h-[32px] px-2.5 rounded-xl bg-[#F6F7FA] border border-black/[0.08] text-xs font-bold tabular outline-none focus:border-[#FF5A26]"
               />
             </label>
-            <label className="space-y-1">
+            <label className="col-span-2 sm:col-span-1 space-y-1">
               <span className="block text-[10.5px] font-bold text-[#8E96A6]">Prépa (min)</span>
               <input
                 type="number"
                 min="1"
                 value={prepMinutes}
                 onChange={(e) => setPrepMinutes(Math.max(1, Number(e.target.value) || 10))}
-                className="w-full h-[32px] px-2.5 rounded-xl bg-[#F6F7FA] border border-black/[0.08] text-xs font-bold tabular outline-none focus:border-[#FF5A26]"
+                className="w-full h-[38px] sm:h-[32px] px-2.5 rounded-xl bg-[#F6F7FA] border border-black/[0.08] text-xs font-bold tabular outline-none focus:border-[#FF5A26]"
               />
             </label>
-            <label className="space-y-1">
+            <label className="col-span-2 sm:col-span-1 space-y-1">
               <span className="block text-[10.5px] font-bold text-[#8E96A6]">Frigo (j)</span>
               <input
                 type="number"
@@ -1475,7 +1696,7 @@ function RecipeEditorModal({
                 max="14"
                 value={fridgeDays}
                 onChange={(e) => setFridgeDays(Math.max(1, Number(e.target.value) || 3))}
-                className="w-full h-[32px] px-2.5 rounded-xl bg-[#F6F7FA] border border-black/[0.08] text-xs font-bold tabular outline-none focus:border-[#FF5A26]"
+                className="w-full h-[38px] sm:h-[32px] px-2.5 rounded-xl bg-[#F6F7FA] border border-black/[0.08] text-xs font-bold tabular outline-none focus:border-[#FF5A26]"
               />
             </label>
           </div>
@@ -1531,104 +1752,116 @@ function RecipeEditorModal({
                 return (
                   <div
                     key={`${ing.foodId}-${idx}`}
-                    className="group px-3 py-2 flex items-center justify-between gap-2"
+                    className="group px-3 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
                   >
-                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                      <FoodChipVisual
-                        category={food?.category ?? 'épicerie'}
-                        foodId={ing.foodId}
-                        size={32}
-                      />
-                      <div className="min-w-0 flex-1">
-                        <div className="text-[12.5px] font-semibold text-[#12151D] truncate">
-                          {food?.name ?? ing.foodId}
-                        </div>
-                        <input
-                          type="text"
-                          value={ing.note ?? ''}
-                          onChange={(e) => updateIngredient(idx, { note: e.target.value || undefined })}
-                          placeholder="Précision…"
-                          className="w-full px-1 -ml-1 py-0.5 rounded bg-transparent hover:bg-[#F5F6F9] focus:bg-[#F5F6F9] text-[10.5px] text-[#767F90] placeholder:text-[#B4BAC6] outline-none"
+                    <div className="flex items-center justify-between gap-2 min-w-0 flex-1">
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                        <FoodChipVisual
+                          category={food?.category ?? 'épicerie'}
+                          foodId={ing.foodId}
+                          size={32}
                         />
+                        <div className="min-w-0 flex-1">
+                          <div className="text-[12.5px] font-semibold text-[#12151D] truncate">
+                            {food?.name ?? ing.foodId}
+                          </div>
+                          <input
+                            type="text"
+                            value={ing.note ?? ''}
+                            onChange={(e) => updateIngredient(idx, { note: e.target.value || undefined })}
+                            placeholder="Précision…"
+                            className="w-full px-1 -ml-1 py-0.5 rounded bg-transparent hover:bg-[#F5F6F9] focus:bg-[#F5F6F9] text-[10.5px] text-[#767F90] placeholder:text-[#B4BAC6] outline-none"
+                          />
+                        </div>
                       </div>
+                      <button
+                        type="button"
+                        onClick={() => setIngredients((prev) => prev.filter((_, i) => i !== idx))}
+                        className="sm:hidden w-9 h-9 -mr-1 rounded-xl hover:bg-[#FDECEF] text-[#98A0AE] hover:text-[#D9304F] flex items-center justify-center shrink-0 cursor-pointer"
+                        aria-label="Supprimer"
+                      >
+                        <Trash2 size={14} />
+                      </button>
                     </div>
 
-                    <div className="flex items-center gap-1 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          updateIngredient(idx, {
-                            amount: Math.max(step, roundDisplay(ing.amount - step, 2)),
-                          })
-                        }
-                        className="w-6 h-6 rounded-lg bg-[#F2F4F8] hover:bg-[#E7EAF1] flex items-center justify-center text-[#5A6170] cursor-pointer"
-                        aria-label="Diminuer"
-                      >
-                        <Minus size={10} />
-                      </button>
-                      <input
-                        type="number"
-                        min="0"
-                        step={step}
-                        value={ing.amount}
-                        onChange={(e) => {
-                          const v = parseFloat(e.target.value);
-                          if (Number.isFinite(v) && v >= 0) updateIngredient(idx, { amount: v });
-                        }}
-                        className="w-12 px-1 py-1 rounded-lg bg-[#F6F7FA] border border-black/[0.08] text-[11.5px] font-bold text-center tabular outline-none focus:border-[#FF5A26]"
-                      />
-                      <button
-                        type="button"
-                        onClick={() =>
-                          updateIngredient(idx, { amount: roundDisplay(ing.amount + step, 2) })
-                        }
-                        className="w-6 h-6 rounded-lg bg-[#F2F4F8] hover:bg-[#E7EAF1] flex items-center justify-center text-[#5A6170] cursor-pointer"
-                        aria-label="Augmenter"
-                      >
-                        <Plus size={10} />
-                      </button>
-
-                      {units.length > 1 ? (
-                        <Select<Unit>
-                          size="sm"
-                          ariaLabel="Unité"
-                          value={ing.unit}
-                          onChange={(u) => updateIngredient(idx, { unit: u })}
-                          options={units.map((u) => ({
-                            value: u,
-                            label: u === 'piece' ? 'pce' : u,
-                          }))}
-                          className="w-[58px]"
+                    <div className="flex items-center justify-between sm:justify-end gap-1.5 pl-[42px] sm:pl-0 shrink-0">
+                      <div className="flex items-center gap-1.5 sm:gap-1">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateIngredient(idx, {
+                              amount: Math.max(step, roundDisplay(ing.amount - step, 2)),
+                            })
+                          }
+                          className="w-8 h-8 sm:w-6 sm:h-6 rounded-lg bg-[#F2F4F8] hover:bg-[#E7EAF1] flex items-center justify-center text-[#5A6170] cursor-pointer"
+                          aria-label="Diminuer"
+                        >
+                          <Minus size={12} />
+                        </button>
+                        <input
+                          type="number"
+                          min="0"
+                          step={step}
+                          value={ing.amount}
+                          onChange={(e) => {
+                            const v = parseFloat(e.target.value);
+                            if (Number.isFinite(v) && v >= 0) updateIngredient(idx, { amount: v });
+                          }}
+                          className="w-16 sm:w-12 px-1 py-1.5 sm:py-1 rounded-lg bg-[#F6F7FA] border border-black/[0.08] text-xs sm:text-[11.5px] font-bold text-center tabular outline-none focus:border-[#FF5A26]"
                         />
-                      ) : (
-                        <span className="text-[11px] font-semibold text-[#767F90] w-7 text-center">
-                          {ing.unit === 'piece' ? 'pce' : ing.unit}
-                        </span>
-                      )}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateIngredient(idx, { amount: roundDisplay(ing.amount + step, 2) })
+                          }
+                          className="w-8 h-8 sm:w-6 sm:h-6 rounded-lg bg-[#F2F4F8] hover:bg-[#E7EAF1] flex items-center justify-center text-[#5A6170] cursor-pointer"
+                          aria-label="Augmenter"
+                        >
+                          <Plus size={12} />
+                        </button>
 
-                      <div className="flex items-center gap-0.5 opacity-60 group-hover:opacity-100 transition-opacity">
+                        {units.length > 1 ? (
+                          <Select<Unit>
+                            size="sm"
+                            ariaLabel="Unité"
+                            value={ing.unit}
+                            onChange={(u) => updateIngredient(idx, { unit: u })}
+                            options={units.map((u) => ({
+                              value: u,
+                              label: u === 'piece' ? 'pce' : u,
+                            }))}
+                            className="w-[66px] sm:w-[58px]"
+                          />
+                        ) : (
+                          <span className="text-xs sm:text-[11px] font-semibold text-[#767F90] px-1">
+                            {ing.unit === 'piece' ? 'pce' : ing.unit}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-0.5 opacity-80 sm:opacity-60 group-hover:opacity-100 transition-opacity">
                         <button
                           type="button"
                           disabled={idx === 0}
                           onClick={() => moveIngredient(idx, -1)}
-                          className="w-5 h-5 rounded hover:bg-[#F2F4F8] disabled:opacity-25 flex items-center justify-center text-[#767F90] cursor-pointer"
+                          className="w-8 h-8 sm:w-5 sm:h-5 rounded-lg sm:rounded hover:bg-[#F2F4F8] disabled:opacity-25 flex items-center justify-center text-[#767F90] cursor-pointer"
                           aria-label="Monter"
                         >
-                          <ArrowUp size={11} />
+                          <ArrowUp size={13} />
                         </button>
                         <button
                           type="button"
                           disabled={idx === ingredients.length - 1}
                           onClick={() => moveIngredient(idx, 1)}
-                          className="w-5 h-5 rounded hover:bg-[#F2F4F8] disabled:opacity-25 flex items-center justify-center text-[#767F90] cursor-pointer"
+                          className="w-8 h-8 sm:w-5 sm:h-5 rounded-lg sm:rounded hover:bg-[#F2F4F8] disabled:opacity-25 flex items-center justify-center text-[#767F90] cursor-pointer"
                           aria-label="Descendre"
                         >
-                          <ArrowDown size={11} />
+                          <ArrowDown size={13} />
                         </button>
                         <button
                           type="button"
                           onClick={() => setIngredients((prev) => prev.filter((_, i) => i !== idx))}
-                          className="w-5 h-5 rounded hover:bg-[#FDECEF] text-[#98A0AE] hover:text-[#D9304F] flex items-center justify-center cursor-pointer"
+                          className="hidden sm:flex w-5 h-5 rounded hover:bg-[#FDECEF] text-[#98A0AE] hover:text-[#D9304F] items-center justify-center cursor-pointer"
                           aria-label="Supprimer"
                         >
                           <Trash2 size={11} />
@@ -1768,12 +2001,12 @@ function RecipeEditorModal({
             <button
               type="button"
               onClick={() => insertStepAfter(steps.length - 1)}
-              className="btn-secondary px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              className="btn-secondary px-3.5 py-2.5 sm:py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
             >
               <Plus size={13} className="text-[#FF5A26]" />
               Ajouter une étape
             </button>
-            <span className="text-[10.5px] text-[#98A0AE]">⌘↵ étape suivante</span>
+            <span className="hidden sm:inline text-[10.5px] text-[#98A0AE]">⌘↵ étape suivante</span>
           </div>
         </section>
       </div>
@@ -1845,27 +2078,34 @@ function CookModeModal({ recipe, onClose }: { recipe: Recipe; onClose: () => voi
 
   return (
     <div className="fixed inset-0 z-50 bg-[#F5F6F9] flex flex-col animate-fade-in">
-      <header className="px-8 py-5 bg-white border-b border-black/[0.07] flex items-center justify-between">
-        <div className="flex items-center gap-4">
-          <DishVisual style={recipe.dishStyle} coverUrl={recipe.coverUrl} size={58} />
-          <div>
-            <div className="text-xs font-bold uppercase tracking-wider text-[#1FB36D]">Mode cuisine</div>
-            <h2 className="font-display text-2xl font-bold text-[#12151D]">{recipe.name}</h2>
+      <header className="px-4 sm:px-8 pt-[max(0.85rem,env(safe-area-inset-top))] pb-3 sm:py-5 bg-white border-b border-black/[0.07] flex items-center justify-between gap-3 shrink-0">
+        <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+          <span className="sm:hidden shrink-0">
+            <DishVisual style={recipe.dishStyle} coverUrl={recipe.coverUrl} size={44} />
+          </span>
+          <span className="hidden sm:block shrink-0">
+            <DishVisual style={recipe.dishStyle} coverUrl={recipe.coverUrl} size={58} />
+          </span>
+          <div className="min-w-0">
+            <div className="text-[10.5px] sm:text-xs font-bold uppercase tracking-wider text-[#1FB36D] tabular">
+              Mode cuisine · {doneSteps.length}/{recipe.steps.length} étape{recipe.steps.length > 1 ? 's' : ''}
+            </div>
+            <h2 className="font-display text-lg sm:text-2xl font-bold text-[#12151D] truncate">{recipe.name}</h2>
           </div>
         </div>
         <button
           type="button"
           onClick={onClose}
-          className="px-4 py-2 rounded-xl bg-[#12151D] text-white text-xs font-bold cursor-pointer"
+          className="h-10 sm:h-auto px-4 sm:py-2 rounded-xl bg-[#12151D] text-white text-xs font-bold shrink-0 cursor-pointer"
         >
           Quitter
         </button>
       </header>
 
-      <div className="flex-1 overflow-y-auto max-w-5xl w-full mx-auto px-8 py-8 grid grid-cols-1 md:grid-cols-12 gap-8">
-        <div className="md:col-span-4 space-y-3">
-          <h3 className="font-display text-lg font-bold text-[#12151D]">Ingrédients</h3>
-          <div className="tactile-card p-3 space-y-1.5">
+      <div className="flex-1 overflow-y-auto max-w-5xl w-full mx-auto px-4 sm:px-8 py-4 sm:py-8 pb-[max(2rem,env(safe-area-inset-bottom))] grid grid-cols-1 md:grid-cols-12 gap-5 sm:gap-8">
+        <div className="md:col-span-4 space-y-2.5 sm:space-y-3">
+          <h3 className="font-display text-base sm:text-lg font-bold text-[#12151D]">Ingrédients</h3>
+          <div className="tactile-card p-2.5 sm:p-3 space-y-1.5">
             {recipe.ingredients.map((ing, i) => {
               const food = foodMap.get(ing.foodId);
               const done = checkedIng.includes(i);
@@ -1874,7 +2114,7 @@ function CookModeModal({ recipe, onClose }: { recipe: Recipe; onClose: () => voi
                   key={i}
                   type="button"
                   onClick={() => toggle(checkedIng, setCheckedIng, i)}
-                  className={`w-full p-2 rounded-xl flex items-center justify-between gap-2 text-left transition-all cursor-pointer ${
+                  className={`w-full p-2.5 sm:p-2 rounded-xl flex items-center justify-between gap-2 text-left transition-all cursor-pointer ${
                     done ? 'bg-[#E7F9F0] text-[#0E7A48] line-through opacity-75' : 'hover:bg-[#F5F6F9]'
                   }`}
                 >
@@ -1891,8 +2131,8 @@ function CookModeModal({ recipe, onClose }: { recipe: Recipe; onClose: () => voi
           </div>
         </div>
 
-        <div className="md:col-span-8 space-y-4">
-          <h3 className="font-display text-lg font-bold text-[#12151D]">Préparation</h3>
+        <div className="md:col-span-8 space-y-3 sm:space-y-4">
+          <h3 className="font-display text-base sm:text-lg font-bold text-[#12151D]">Préparation</h3>
           {recipe.steps.map((step, i) => {
             const done = doneSteps.includes(i);
             return (
@@ -1900,18 +2140,18 @@ function CookModeModal({ recipe, onClose }: { recipe: Recipe; onClose: () => voi
                 key={i}
                 type="button"
                 onClick={() => toggle(doneSteps, setDoneSteps, i)}
-                className={`w-full tactile-card p-6 text-left flex gap-4 items-start transition-all cursor-pointer ${
+                className={`w-full tactile-card p-4 sm:p-6 text-left flex gap-3 sm:gap-4 items-start transition-all cursor-pointer ${
                   done ? 'opacity-50' : ''
                 }`}
               >
                 <span
-                  className={`w-9 h-9 rounded-full font-display font-bold text-base flex items-center justify-center shrink-0 ${
+                  className={`w-8 h-8 sm:w-9 sm:h-9 rounded-full font-display font-bold text-sm sm:text-base flex items-center justify-center shrink-0 ${
                     done ? 'bg-[#1FB36D] text-white' : 'bg-[#FFF0EA] text-[#FF5A26]'
                   }`}
                 >
-                  {done ? <Check size={18} /> : i + 1}
+                  {done ? <Check size={16} /> : i + 1}
                 </span>
-                <p className={`text-lg leading-relaxed font-medium text-[#12151D] ${done ? 'line-through' : ''}`}>
+                <p className={`text-[15px] sm:text-lg leading-relaxed font-medium text-[#12151D] ${done ? 'line-through' : ''}`}>
                   {step}
                 </p>
               </button>

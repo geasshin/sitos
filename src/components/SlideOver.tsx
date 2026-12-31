@@ -34,7 +34,7 @@ export function SlideOver({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-[#14171F]/22 backdrop-blur-[2px] animate-fade-in"
+      className="fixed inset-0 z-50 flex items-end sm:items-stretch justify-center sm:justify-end bg-[#14171F]/28 sm:bg-[#14171F]/22 backdrop-blur-[3px] sm:backdrop-blur-[2px] animate-fade-in"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -43,29 +43,36 @@ export function SlideOver({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={`relative w-full ${width} h-full bg-[#F8F9FB] shadow-[-16px_0_48px_-12px_rgba(15,23,42,0.2)] border-l border-black/[0.08] flex flex-col animate-slide-in`}
+        className={`relative w-full ${width} max-h-[93dvh] sm:max-h-none sm:h-full rounded-t-[28px] sm:rounded-none bg-[#F8F9FB] shadow-[0_-18px_48px_-12px_rgba(15,23,42,0.28)] sm:shadow-[-16px_0_48px_-12px_rgba(15,23,42,0.2)] border-t sm:border-t-0 sm:border-l border-black/[0.08] flex flex-col overflow-hidden mobile-sheet-anim desktop-slide-in`}
       >
-        <header className="px-4 sm:px-6 pb-4 pt-[max(1rem,env(safe-area-inset-top))] bg-white/90 backdrop-blur-md border-b border-black/[0.06] flex items-start justify-between gap-3 shrink-0">
-          <div className="min-w-0">
-            <h2 className="font-display text-lg font-bold tracking-tight text-[#14171F] truncate">
+        {/* Poignée visuelle iOS sur mobile */}
+        <div className="sm:hidden flex justify-center pt-2.5 pb-1 bg-white/95 shrink-0">
+          <span className="w-10 h-1 rounded-full bg-black/[0.15]" />
+        </div>
+
+        <header className="px-4 sm:px-6 pt-2 pb-3 sm:py-4 bg-white/95 backdrop-blur-md border-b border-black/[0.06] flex items-center justify-between gap-3 shrink-0">
+          <div className="min-w-0 flex-1">
+            <h2 className="font-display text-[17px] sm:text-lg font-bold tracking-tight text-[#14171F] truncate">
               {title}
             </h2>
-            {subtitle && <p className="text-xs text-[#646B7A] mt-0.5 truncate">{subtitle}</p>}
+            {subtitle && <p className="text-[11.5px] sm:text-xs text-[#646B7A] mt-0.5 truncate">{subtitle}</p>}
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Fermer"
-            className="w-8 h-8 rounded-full bg-black/[0.04] hover:bg-black/[0.08] text-[#5A6170] flex items-center justify-center transition-colors shrink-0 cursor-pointer"
+            className="w-9 h-9 sm:w-8 sm:h-8 rounded-full bg-black/[0.05] hover:bg-black/[0.09] active:scale-95 text-[#5A6170] flex items-center justify-center transition-all shrink-0 cursor-pointer"
           >
-            <X size={16} />
+            <X size={17} />
           </button>
         </header>
 
-        <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-5 space-y-5">{children}</div>
+        <div className="flex-1 overflow-y-auto overflow-x-clip px-4 sm:px-6 py-4 sm:py-5 space-y-4 sm:space-y-5">
+          {children}
+        </div>
 
         {footer && (
-          <footer className="px-4 sm:px-6 pt-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] bg-white/95 backdrop-blur-md border-t border-black/[0.06] flex items-center justify-between gap-3 shrink-0">
+          <footer className="px-4 sm:px-6 pt-3 pb-[max(0.875rem,env(safe-area-inset-bottom))] sm:py-3.5 bg-white/95 backdrop-blur-md border-t border-black/[0.06] flex items-center justify-between gap-2.5 shrink-0">
             {footer}
           </footer>
         )}
