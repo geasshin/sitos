@@ -3,10 +3,16 @@ import { buildFoodCatalog } from '../domain/catalog';
 import { todayISO } from '../domain/dates';
 import { createDemoData, createEmptyData } from '../domain/demo';
 import { evaluateDayBalance, type DayBalance } from '../domain/balance';
+import {
+  needsImportRepair,
+  repairCorruptedImportData,
+  resyncRecipesFromSylloge,
+} from '../domain/importRepair';
 import { rankRecipesByFridge, type RecipeCompatibility } from '../domain/recipes';
 import { computeShoppingList, type AutoShoppingItem } from '../domain/shopping';
 import { computeStock, rescueItems, type StockItem } from '../domain/stock';
 import type { AppData, Food, ISODate } from '../domain/types';
+import { readSyllogeRecipes } from './bridge';
 import {
   saveAllCloudCollections,
   saveCloudCollection,
@@ -114,6 +120,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [history, setHistory] = useState<AppData[]>([]);
   const [toast, setToast] = useState<ToastNotice | null>(null);
   const toastTimer = useRef<number | null>(null);
+  const repairedScopeRef = useRef<string | null>(null);
   const dataRef = useRef<AppData>(data);
   dataRef.current = data;
   const userRef = useRef<CloudUser | null>(user);
@@ -385,6 +392,75 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   // Données dérivées mémoïsées
   const { foods, foodMap } = useMemo(() => buildFoodCatalog(data.customFoods), [data.customFoods]);
+
+  // Réparation automatique unique par session des anciennes recettes / fournées corrompues à l'import
+  useEffect(() => {
+    if (authLoading || loading || data.settings.demoMode || data.recipes.length === 0) return;
+    const scopeKey = user?.uid ?? 'local';
+    if (repairedScopeRef.current === scopeKey) return;
+    if (!needsImportRepair(data)) return;
+
+    repairedScopeRef.current = scopeKey;
+    let active = true;
+
+    const hasSylloge = data.recipes.some(
+      (r) => r.externalId?.startsWith('sylloge:') || r.tags?.includes('sylloge'),
+    );
+
+    const runRepair = async () => {
+      if (canReadLocalDisk && hasSylloge) {
+        try {
+          const rows = await readSyllogeRecipes();
+          if (!active) return;
+          const current = dataRef.current;
+          const currentCatalog = buildFoodCatalog(current.customFoods);
+          const resynced = resyncRecipesFromSylloge(
+            current,
+            rows,
+            currentCatalog.foods,
+            today,
+            { onlyCorrupted: true },
+          );
+          const afterCatalog = buildFoodCatalog(resynced.data.customFoods);
+          const fallback = repairCorruptedImportData(resynced.data, afterCatalog.foodMap);
+          if (resynced.changed || fallback.changed) {
+            const totalRecipes = resynced.updatedRecipes + fallback.repairedRecipes;
+            const totalBatches = resynced.updatedBatches + fallback.repairedBatches;
+            mutate(
+              ['recipes', 'plan', 'foods'],
+              () => fallback.data,
+              totalRecipes > 0 || totalBatches > 0
+                ? `${totalRecipes} recette${totalRecipes > 1 ? 's' : ''} et ${totalBatches} fournée${totalBatches > 1 ? 's' : ''} corrigées automatiquement`
+                : 'Ingrédients importés nettoyés',
+            );
+          }
+          return;
+        } catch {
+          // Sylloge indisponible ou illisible : repli vers la réparation autonome
+        }
+      }
+
+      if (!active) return;
+      const current = dataRef.current;
+      const currentCatalog = buildFoodCatalog(current.customFoods);
+      const repaired = repairCorruptedImportData(current, currentCatalog.foodMap);
+      if (repaired.changed) {
+        mutate(
+          ['recipes', 'plan'],
+          (prev) => {
+            const cat = buildFoodCatalog(prev.customFoods);
+            return repairCorruptedImportData(prev, cat.foodMap).data;
+          },
+          `${repaired.repairedRecipes} recette${repaired.repairedRecipes > 1 ? 's' : ''} et ${repaired.repairedBatches} fournée${repaired.repairedBatches > 1 ? 's' : ''} corrigées automatiquement`,
+        );
+      }
+    };
+
+    void runRepair();
+    return () => {
+      active = false;
+    };
+  }, [authLoading, data, loading, mutate, today, user]);
   const stock = useMemo(() => computeStock(data, foodMap, today), [data, foodMap, today]);
   const stockMap = useMemo(() => new Map(stock.map((s) => [s.food.id, s])), [stock]);
   const rescue = useMemo(() => rescueItems(stock), [stock]);

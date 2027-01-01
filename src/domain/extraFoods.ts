@@ -244,4 +244,20 @@ export const EXTRA_FOODS: Food[] = [
   f('ciboulette', 'Ciboulette', 'légumes', 'g', n(30, 3.3, 1.9, 0.7, 2.5, 1.9, 0.1, 0.01), 'frigo', 6),
   f('aneth', 'Aneth', 'légumes', 'g', n(43, 3.5, 4.9, 1.1, 2.1, 0, 0.1, 0.15), 'frigo', 6),
   f('laurier', 'Feuille de laurier', 'épicerie', 'g', n(313, 7.6, 48.7, 8.4, 26.3, 0, 2.3, 0.06), 'placard', 730, { piece: ['feuille de laurier', 'feuilles de laurier'], gramsPerUnit: 1 }),
+
+  // ─── Essentiels cuisine, pâtisserie & boulangerie ────────────────────────
+  f('eau', 'Eau', 'boissons', 'ml', n(0, 0, 0, 0), 'placard', 365),
+  f('bouillon-liquide', 'Bouillon (légumes ou volaille)', 'épicerie', 'ml', n(5.4, 0.35, 0.6, 0.15, 0, 0.2, 0.05, 0.7), 'placard', 365),
+  f('eau-fleur-oranger', "Eau de fleur d'oranger", 'épicerie', 'ml', n(0, 0, 0, 0), 'placard', 730),
+  f('pepites-chocolat', 'Pépites de chocolat noir', 'sucré', 'g', n(530, 6.2, 48, 32, 8.0, 42, 19, 0.05), 'placard', 365),
+  f('sucre-vanille', 'Sucre vanillé', 'sucré', 'g', n(396, 0.1, 98.5, 0.1, 0, 98, 0, 0.01), 'placard', 730, { piece: ['sachet de sucre vanillé', 'sachets de sucre vanillé'], gramsPerUnit: 7.5 }),
+  f('sucre-glace', 'Sucre glace', 'sucré', 'g', n(398, 0, 99.5, 0, 0, 98, 0, 0), 'placard', 730),
+  f('levure-boulangere', 'Levure boulangère sèche', 'épicerie', 'g', n(325, 40.4, 14.3, 7.6, 26.9, 0, 1.0, 0.13), 'placard', 365, { piece: ['sachet de levure boulangère', 'sachets de levure boulangère'], gramsPerUnit: 7 }),
+  f('gelatine', 'Gélatine (feuille)', 'épicerie', 'piece', n(335, 85.6, 0, 0.1), 'placard', 730, { piece: ['feuille de gélatine', 'feuilles de gélatine'], gramsPerUnit: 2 }),
+  f('zaatar', 'Zaatar', 'épicerie', 'g', n(315, 10, 45, 12, 22, 2, 1.8, 2.5), 'placard', 730),
+  f('vin-rouge', 'Vin rouge (cuisson)', 'boissons', 'ml', n(82, 0.1, 2.6, 0, 0, 0.6, 0, 0.01), 'placard', 365),
+  f('jaune-oeuf', "Jaune d'œuf", 'viandes & œufs', 'piece', n(322, 15.9, 3.6, 26.5, 0, 0.6, 9.6, 0.12), 'frigo', 7, { piece: ["jaune d'œuf", "jaunes d'œuf"], gramsPerUnit: 18 }),
+  f('fromage-fondu', 'Fromage fondu (type Vache qui rit)', 'laitiers', 'piece', n(234, 11.5, 4.5, 19, 0, 4.5, 12.5, 1.8, 4.5), 'frigo', 60, { piece: ['portion de fromage fondu', 'portions de fromage fondu'], gramsPerUnit: 17 }),
+  f('marjolaine', 'Marjolaine / herbes séchées', 'épicerie', 'g', n(271, 12.7, 20, 7.0, 40, 4.1, 0.5, 0.19), 'placard', 730),
+  f('glutamate', 'Glutamate (MSG)', 'épicerie', 'g', n(0, 0, 0, 0, 0, 0, 0, 30), 'placard', 730),
 ];

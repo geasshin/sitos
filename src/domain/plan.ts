@@ -34,7 +34,9 @@ export interface CreateBatchInput {
  * silencieusement un autre repas (sauf si on remplace explicitement un slot libre).
  */
 export function addBatchToPlan(plan: PlanState, input: CreateBatchInput): { plan: PlanState; batch: Batch } {
-  const portions = Math.max(1, Math.min(8, Math.round(input.totalPortions)));
+  const safeInputPortions =
+    Number.isFinite(input.totalPortions) && input.totalPortions > 0 ? input.totalPortions : 1;
+  const portions = Math.max(1, Math.min(8, Math.round(safeInputPortions)));
   const batchId = makeId('batch');
   const batch: Batch = {
     id: batchId,
@@ -78,9 +80,10 @@ export function addBatchToPlan(plan: PlanState, input: CreateBatchInput): { plan
 
 /** Prépare les ingrédients d'une recette mis à l'échelle pour le nombre de portions demandé. */
 export function ingredientsForPortions(recipe: Recipe, targetPortions: number): QuantityLine[] {
-  const base = Math.max(1, recipe.portions || 1);
-  if (targetPortions === base) return recipe.ingredients.map((i) => ({ ...i }));
-  return scaleIngredients(recipe.ingredients, targetPortions / base);
+  const base = Number.isFinite(recipe.portions) && recipe.portions > 0 ? recipe.portions : 1;
+  const target = Number.isFinite(targetPortions) && targetPortions > 0 ? targetPortions : 1;
+  if (target === base) return recipe.ingredients.map((i) => ({ ...i }));
+  return scaleIngredients(recipe.ingredients, target / base);
 }
 
 /** Met à jour une fournée (titre, ingrédients, nombre de portions, statut) sans toucher la recette source. */

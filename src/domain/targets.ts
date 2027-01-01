@@ -16,6 +16,9 @@ export const DEFAULT_STAPLE_FOOD_IDS: string[] = [
   'soja-sale',
   'soja-sucre',
   'levure',
+  'core-eau',
+  'core-levure-boulangere',
+  'core-bouillon-liquide',
 ];
 
 const ACTIVITY_FACTOR: Record<ActivityLevel, number> = {

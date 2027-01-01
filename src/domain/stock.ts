@@ -41,6 +41,7 @@ export function expiryOfPurchase(p: Purchase, food: Food): ISODate {
 }
 
 export function isStapleFood(foodId: string, settings: Settings): boolean {
+  if (foodId === 'core-eau') return true;
   return settings.stapleFoodIds.includes(foodId);
 }
 

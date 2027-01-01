@@ -213,16 +213,27 @@ export function parseOrderText(rawText: string, foods: Food[]): ParsedOrderLine[
     const q = normalizeText(namePart);
     const tokens = q.split(' ').filter((t) => t.length >= 2);
 
+    const tokenMatchesWord = (words: string[], tok: string): boolean =>
+      words.some(
+        (w) =>
+          w === tok ||
+          (tok.length >= 4 && w.startsWith(tok)) ||
+          (w.length >= 4 && tok.startsWith(w) && w.length / tok.length >= 0.7),
+      );
+
     let best: { food: Food; score: number } | null = null;
     for (const item of indexed) {
+      const words = item.norm.split(' ').filter(Boolean);
       let score = 0;
       if (item.norm === q) score = 100;
       else if (item.norm.startsWith(q) || q.startsWith(item.norm)) score = 75;
-      else if (tokens.length > 0 && tokens.every((t) => item.norm.includes(t))) {
+      else if (tokens.length > 0 && tokens.every((t) => tokenMatchesWord(words, t))) {
         score = 55 - Math.min(20, Math.abs(item.norm.length - q.length) * 0.4);
       } else if (tokens.length > 0) {
-        const hits = tokens.filter((t) => item.norm.includes(t)).length;
-        if (hits > 0) score = (hits / tokens.length) * 35;
+        const hits = tokens.filter((t) => tokenMatchesWord(words, t)).length;
+        if (hits > 0 && hits / tokens.length >= 0.5) {
+          score = (hits / tokens.length) * 35;
+        }
       }
       if (score > 0 && item.isCore) score += 18;
       if (score > (best?.score ?? 0)) {
@@ -230,7 +241,7 @@ export function parseOrderText(rawText: string, foods: Food[]): ParsedOrderLine[
       }
     }
 
-    const matched = best && best.score >= 30 ? best.food : null;
+    const matched = best && best.score >= 38 ? best.food : null;
     // Si aucune unité explicite n'a été trouvée et que l'aliment est en grammes avec un pack connu
     if (matched && unit === 'piece' && matched.unit !== 'piece' && !leadingQty?.[2]) {
       if (matched.pack) {

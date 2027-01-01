@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Check, ChefHat, Clock, Plus, Search, Trash2, UtensilsCrossed } from 'lucide-react';
 import { useSitos } from '../state/store';
 import { addDays, dayShortLabel, dayNumber, formatFullDate } from '../domain/dates';
@@ -42,7 +42,15 @@ export function MealPlannerDrawer({
   const [query, setQuery] = useState('');
   const [portions, setPortions] = useState<number>(data.settings.defaultBatchPortions);
   const [selectedRecipe, setSelectedRecipe] = useState<Recipe | null>(null);
-  const [extraDayOffsets, setExtraDayOffsets] = useState<number[]>([1]);
+  const [extraDayOffsets, setExtraDayOffsets] = useState<number[]>(() =>
+    Array.from({ length: Math.max(0, data.settings.defaultBatchPortions - 1) }, (_, idx) => idx + 1),
+  );
+
+  useEffect(() => {
+    const def = data.settings.defaultBatchPortions;
+    setPortions(def);
+    setExtraDayOffsets(Array.from({ length: Math.max(0, def - 1) }, (_, idx) => idx + 1));
+  }, [data.settings.defaultBatchPortions, target?.date, target?.slotIndex]);
 
   // Custom home dish
   const [customTitle, setCustomTitle] = useState('');

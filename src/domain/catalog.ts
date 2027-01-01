@@ -44,13 +44,16 @@ const RAW_STARTER_MAPPED: Food[] = (rawStarterFoods as RawStarterFood[]).map((ra
   if (category === 'viandes & œufs' && FISH_RE.test(raw.name)) {
     category = 'poissons';
   }
+  const isYeastWithoutWeight = raw.id === 'levure' && !raw.gramsPerUnit;
   return {
     id: raw.id,
     name: raw.name,
     category,
     unit: normalizeUnit(raw.unit),
-    piece: raw.piece,
-    gramsPerUnit: raw.gramsPerUnit,
+    piece: isYeastWithoutWeight
+      ? ['sachet de levure boulangère', 'sachets de levure boulangère']
+      : raw.piece,
+    gramsPerUnit: isYeastWithoutWeight ? 7 : raw.gramsPerUnit,
     pack: raw.pack,
     per100: raw.per100,
     storage: normalizeStorage(raw.storage),

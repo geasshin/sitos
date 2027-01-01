@@ -2,6 +2,9 @@ import { useMemo, useRef, useState } from 'react';
 import { AlertCircle, Check, Database, FileJson, Loader2, Upload } from 'lucide-react';
 import { useSitos } from '../state/store';
 import { readSyllogeRecipes, type SyllogeRecipeRow } from '../state/bridge';
+import { buildFoodCatalog } from '../domain/catalog';
+import { isRecipeImportCorrupted, resyncRecipesFromSylloge } from '../domain/importRepair';
+import { nutrientsForLines, scaleSummary } from '../domain/nutrition';
 import { convertSyllogeRowsToRecipes } from '../domain/recipeImport';
 import type { Food } from '../domain/types';
 import { Modal } from './Modal';
@@ -66,19 +69,45 @@ export function SyllogeImportModal({ open, onClose }: { open: boolean; onClose: 
   const [rawRows, setRawRows] = useState<SyllogeRecipeRow[] | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [createMissingFoods, setCreateMissingFoods] = useState(true);
+  const [updateExisting, setUpdateExisting] = useState(false);
 
   const converted = useMemo(() => {
     if (!rawRows) return [];
     return convertSyllogeRowsToRecipes(rawRows, foods, data.recipes, today, createMissingFoods);
   }, [rawRows, foods, data.recipes, today, createMissingFoods]);
 
+  const existingById = useMemo(
+    () => new Map(data.recipes.map((r) => [r.id, r])),
+    [data.recipes],
+  );
+
+  const corruptedDuplicateIds = useMemo(() => {
+    const out = new Set<string>();
+    if (!rawRows) return out;
+    converted.forEach((c, idx) => {
+      if (!c.matchedExistingId) return;
+      const existing = existingById.get(c.matchedExistingId);
+      if (existing && isRecipeImportCorrupted(existing)) out.add(rawRows[idx].id);
+    });
+    return out;
+  }, [converted, existingById, rawRows]);
+
   const applyLoadedRows = (rows: SyllogeRecipeRow[]) => {
     setRawRows(rows);
     const preview = convertSyllogeRowsToRecipes(rows, foods, data.recipes, today, true);
+    const recMap = new Map(data.recipes.map((r) => [r.id, r]));
     const nextSel = new Set<string>();
+    let hasCorrupted = false;
     preview.forEach((item, idx) => {
-      if (!item.duplicateOf) nextSel.add(rows[idx].id);
+      const existing = item.matchedExistingId ? recMap.get(item.matchedExistingId) : undefined;
+      if (!item.duplicateOf) {
+        nextSel.add(rows[idx].id);
+      } else if (existing && isRecipeImportCorrupted(existing)) {
+        nextSel.add(rows[idx].id);
+        hasCorrupted = true;
+      }
     });
+    setUpdateExisting(hasCorrupted);
     setSelectedIds(nextSel);
   };
 
@@ -142,6 +171,11 @@ export function SyllogeImportModal({ open, onClose }: { open: boolean; onClose: 
     setSelectedIds(next);
   };
 
+  const selectCorrupted = () => {
+    setSelectedIds(new Set(corruptedDuplicateIds));
+    setUpdateExisting(true);
+  };
+
   const selectAll = () => {
     setSelectedIds(new Set((rawRows ?? []).map((r) => r.id)));
   };
@@ -152,6 +186,38 @@ export function SyllogeImportModal({ open, onClose }: { open: boolean; onClose: 
 
   const handleImport = () => {
     if (!rawRows || selectedIds.size === 0) return;
+
+    if (updateExisting) {
+      let summaryMsg = 'Recettes Sylloge mises à jour';
+      mutate(
+        ['recipes', 'plan', 'foods'],
+        (prev) => {
+          const allFoods = buildFoodCatalog(prev.customFoods).foods;
+          const res = resyncRecipesFromSylloge(prev, rawRows, allFoods, today, {
+            selectedRowIds: selectedIds,
+            createMissingFoods,
+          });
+          const parts: string[] = [];
+          if (res.addedRecipes > 0) {
+            parts.push(`${res.addedRecipes} ajoutée${res.addedRecipes > 1 ? 's' : ''}`);
+          }
+          if (res.updatedRecipes > 0) {
+            parts.push(`${res.updatedRecipes} mise${res.updatedRecipes > 1 ? 's' : ''} à jour`);
+          }
+          if (res.updatedBatches > 0) {
+            parts.push(`${res.updatedBatches} fournée${res.updatedBatches > 1 ? 's' : ''} corrigée${res.updatedBatches > 1 ? 's' : ''}`);
+          }
+          if (parts.length > 0) summaryMsg = `Sylloge : ${parts.join(', ')}`;
+          return res.data;
+        },
+        summaryMsg,
+      );
+      setRawRows(null);
+      setSelectedIds(new Set());
+      onClose();
+      return;
+    }
+
     const toImport = converted.filter((_, idx) => selectedIds.has(rawRows[idx].id));
     const recipesToAdd = toImport.map((c) => c.recipe);
     const customMap = new Map<string, Food>();
@@ -210,7 +276,7 @@ export function SyllogeImportModal({ open, onClose }: { open: boolean; onClose: 
               onClick={handleImport}
               className="btn-primary px-5 py-2.5 rounded-xl text-xs font-bold disabled:opacity-40 tactile-btn cursor-pointer"
             >
-              Importer {selectedIds.size} recette{selectedIds.size > 1 ? 's' : ''}
+              {updateExisting ? 'Appliquer sur' : 'Importer'} {selectedIds.size} recette{selectedIds.size > 1 ? 's' : ''}
             </button>
           </>
         ) : (
@@ -296,7 +362,7 @@ export function SyllogeImportModal({ open, onClose }: { open: boolean; onClose: 
                 </span>
               )}
             </div>
-            <div className="flex items-center gap-1.5 text-[11px] font-bold">
+            <div className="flex items-center gap-1.5 text-[11px] font-bold flex-wrap">
               <button
                 type="button"
                 onClick={selectAllNew}
@@ -304,6 +370,15 @@ export function SyllogeImportModal({ open, onClose }: { open: boolean; onClose: 
               >
                 Nouvelles
               </button>
+              {corruptedDuplicateIds.size > 0 && (
+                <button
+                  type="button"
+                  onClick={selectCorrupted}
+                  className="px-2.5 py-1 rounded-lg bg-[#FFF0EA] hover:bg-[#FFE0D4] text-[#C4380C] cursor-pointer"
+                >
+                  À corriger ({corruptedDuplicateIds.size})
+                </button>
+              )}
               <button
                 type="button"
                 onClick={selectAll}
@@ -320,6 +395,20 @@ export function SyllogeImportModal({ open, onClose }: { open: boolean; onClose: 
               </button>
             </div>
           </div>
+
+          {duplicateCount > 0 && (
+            <label className="flex items-center gap-2.5 px-1 text-xs font-semibold text-[#4C5364] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={updateExisting}
+                onChange={(e) => setUpdateExisting(e.target.checked)}
+                className="accent-[#FF5A26] w-4 h-4 rounded"
+              />
+              <span>
+                Mettre à jour les recettes déjà importées (ré-analyser les ingrédients et corriger les fournées liées)
+              </span>
+            </label>
+          )}
 
           <label className="flex items-center gap-2.5 px-1 text-xs font-semibold text-[#4C5364] cursor-pointer">
             <input
@@ -339,6 +428,15 @@ export function SyllogeImportModal({ open, onClose }: { open: boolean; onClose: 
               const c = converted[idx];
               if (!c) return null;
               const checked = selectedIds.has(row.id);
+              const isCorrupted = corruptedDuplicateIds.has(row.id);
+              const previewMap = new Map([
+                ...foods.map((f): [string, Food] => [f.id, f]),
+                ...c.newCustomFoods.map((f): [string, Food] => [f.id, f]),
+              ]);
+              const perPortion = scaleSummary(
+                nutrientsForLines(c.recipe.ingredients, previewMap),
+                1 / Math.max(1, c.recipe.portions),
+              );
               return (
                 <button
                   key={row.id}
@@ -358,10 +456,12 @@ export function SyllogeImportModal({ open, onClose }: { open: boolean; onClose: 
                     </span>
                     <div className="min-w-0">
                       <div className="text-[13px] font-bold text-[#12151D] truncate">{c.recipe.name}</div>
-                      <div className="text-[11px] text-[#767F90] flex items-center gap-1.5 flex-wrap">
+                      <div className="text-[11px] text-[#767F90] flex items-center gap-1.5 flex-wrap tabular">
                         <span>{c.recipe.dishType}</span>
                         <span>·</span>
                         <span>{c.recipe.portions} p.</span>
+                        <span>·</span>
+                        <span>{Math.round(perPortion.kcal)} kcal / p.</span>
                         <span>·</span>
                         <span>
                           {c.matchedCount}/{c.matchedCount + c.unmatchedCount} ing. reconnus
@@ -372,10 +472,16 @@ export function SyllogeImportModal({ open, onClose }: { open: boolean; onClose: 
                     </div>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
-                    {c.duplicateOf && (
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FFF4DC] text-[#9E6800]">
-                        Doublon
+                    {isCorrupted ? (
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FDECEF] text-[#C8294A]">
+                        À corriger
                       </span>
+                    ) : (
+                      c.duplicateOf && (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FFF4DC] text-[#9E6800]">
+                          Doublon
+                        </span>
+                      )
                     )}
                     <span
                       className={`text-[10.5px] font-bold px-2 py-0.5 rounded-full ${

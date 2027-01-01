@@ -91,7 +91,8 @@ export function nutrientsForBatchTotal(batch: Batch, foodMap: Map<string, Food>)
 }
 
 export function nutrientsForBatchPortion(batch: Batch, foodMap: Map<string, Food>): NutritionSummary {
-  const portions = Math.max(1, batch.totalPortions);
+  const raw = batch.totalPortions;
+  const portions = Number.isFinite(raw) && raw > 0 ? raw : 1;
   return scaleSummary(nutrientsForBatchTotal(batch, foodMap), 1 / portions);
 }
 
